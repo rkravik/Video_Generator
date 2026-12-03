@@ -1,263 +1,86 @@
-import base64
-import hashlib
 import json
 import os
-import ssl
 import subprocess
-import urllib.parse
-import urllib.request
-import certifi
 import imageio_ffmpeg
 from playwright.sync_api import sync_playwright
 
-OUTPUT_VIDEO = "Player_Spotlight_Ep2_ABD.mp4"
+OUTPUT_VIDEO = "Story_Reel_Chef_Owner.mp4"
 WIDTH, HEIGHT = 720, 1280
 FPS = 30
 
-# Total duration = 210.0s (3 minutes 30 seconds)
-# Strictly verified AB de Villiers & Chinnaswamy Stadium queries + 1-to-7 chapter pills
-SLIDES = [
+# 10 scenes totaling 76.0 seconds matching the uploaded story structure
+SCENES = [
     {
-        "type": "intro",
-        "duration": 15.0,
-        "bg": "#1a0404",
-        "rays": True,
-        "confetti": False,
-        "image_queries": ["AB de Villiers batting", "AB de Villiers cricket"],
-        "must_match": ["de villiers", "villiers"],
-        "title_top": "RCB",
-        "title_main": "MR. 360 • ABD",
-        "subtitle": "ಒಬ್ಬ player, ಲಕ್ಷ fans!",
-        "badge": "PLAYER SPOTLIGHT • EPISODE 02 ❤️💛",
+        "id": "peek_steal",
+        "duration": 10.0,
+        "caption": "ರೆಸ್ಟೋರೆಂಟ್ ಮಾಲೀಕ ತನ್ನ ಹೆಡ್ ಶೆಫ್ ಕಳ್ಳತನ ಮಾಡುತ್ತಿದ್ದದ್ದನ್ನ ಗಮನಿಸಿದ...",
+        "zoom_from": 1.0,
+        "zoom_to": 1.12,
     },
     {
-        "type": "item",
-        "num": 1,
-        "duration": 25.0,
-        "bg": "#12071a",
-        "rays": False,
-        "confetti": False,
-        "image_queries": ["AB de Villiers South Africa", "AB de Villiers ODI", "AB de Villiers"],
-        "must_match": ["de villiers", "villiers"],
-        "year": "CHAPTER 1 • 2011 ARRIVAL",
-        "headline": "ಬೆಂಗಳೂರಿಗೆ ಬಂದ ಸೂಪರ್‌ಮ್ಯಾನ್",
-        "big_stat": "2011",
-        "stat_label": "RCB ತಂಡಕ್ಕೆ ಎಬಿ ಡಿವಿಲಿಯರ್ಸ್ ಎಂಟ್ರಿ",
-        "details": [
-            "11 ಸೀಸನ್‌ಗಳ ಕಾಲ RCB ಬ್ಯಾಟಿಂಗ್ ಬೆನ್ನೆಲುಬು",
-            "ಸೌತ್ ಆಫ್ರಿಕಾದಿಂದ ಬಂದು ಕನ್ನಡಿಗರ ಹೃದಯ ಗೆದ್ದ ಆಟಗಾರ",
-            "ಚಿನ್ನಸ್ವಾಮಿ ಅಂಗಳದ ಪ್ರೀತಿಯ ಎಬಿಡಿ!",
-        ],
+        "id": "dilemma",
+        "duration": 6.0,
+        "caption": "ಶೆಫ್ ಕೆಲಸದಲ್ಲಿ ಎತ್ತಿದ ಕೈ! ತೆಗೆದು ಹಾಕಿದರೆ ಬಿಸಿನೆಸ್‌ಗೆ ದೊಡ್ಡ ಹೊಡೆತ...",
+        "zoom_from": 1.06,
+        "zoom_to": 1.0,
     },
     {
-        "type": "item",
-        "num": 2,
-        "duration": 25.0,
-        "bg": "#06141a",
-        "rays": False,
-        "confetti": False,
-        "image_queries": ["AB de Villiers batting", "AB de Villiers shot", "AB de Villiers sweep"],
-        "must_match": ["de villiers", "villiers"],
-        "year": "CHAPTER 2 • MR. 360",
-        "headline": "ಮೈದಾನದ ಮೂಲೆ ಮೂಲೆಗೂ ಸಿಕ್ಸರ್!",
-        "big_stat": "360°",
-        "stat_label": "ಭೌತಶಾಸ್ತ್ರದ ನಿಯಮಗಳನ್ನೇ ಮೀರಿದ ಬ್ಯಾಟಿಂಗ್",
-        "details": [
-            "ಸ್ಕೂಪ್, ರಿವರ್ಸ್ ಸ್ವೀಪ್, ಸ್ವಿಚ್-ಹಿಟ್ - ಎಲ್ಲವೂ ಸಲೀಸು",
-            "ಬೌಲರ್‌ಗಳಿಗೆ ಫೀಲ್ಡ್ ಸೆಟ್ ಮಾಡುವುದೇ ಅಸಾಧ್ಯ",
-            "ಕ್ರಿಕೆಟ್ ಜಗತ್ತು ಕಂಡ ಅತ್ಯಂತ ಅಪಾಯಕಾರಿ ಬ್ಯಾಟ್ಸ್‌ಮನ್!",
-        ],
+        "id": "idea",
+        "duration": 4.0,
+        "caption": "ಹಾಗಾಗಿ ಮಾಲೀಕ ಒಂದು ವಿಚಿತ್ರ ಉಪಾಯ ಮಾಡಿದ 💡",
+        "zoom_from": 1.0,
+        "zoom_to": 1.14,
     },
     {
-        "type": "item",
-        "num": 3,
-        "duration": 25.0,
-        "bg": "#051911",
-        "rays": False,
-        "confetti": False,
-        "image_queries": ["AB de Villiers portrait", "AB de Villiers Test", "AB de Villiers"],
-        "must_match": ["de villiers", "villiers"],
-        "year": "CHAPTER 3 • IPL DOMINANCE",
-        "headline": "IPL ಇತಿಹಾಸದ ದಿಗ್ಗಜ",
-        "big_stat": "5,162",
-        "stat_label": "184 ಪಂದ್ಯಗಳು • 151.69 ಸ್ಟ್ರೈಕ್ ರೇಟ್",
-        "details": [
-            "RCB ಪರ 156 ಪಂದ್ಯಗಳಲ್ಲಿ 4,491 ರನ್‌ಗಳ ಅಬ್ಬರ",
-            "3 ಭರ್ಜರಿ ಶತಕಗಳು ಮತ್ತು 40 ಅರ್ಧಶತಕಗಳು",
-            "413 ಬೌಂಡರಿಗಳು ಮತ್ತು 251 ಆಕಾಶದೆತ್ತರದ ಸಿಕ್ಸರ್‌ಗಳು!",
-        ],
+        "id": "gift_basket",
+        "duration": 8.0,
+        "caption": "ಕ್ಯಾಬಿನ್‌ಗೆ ಕರೆಸಿ ದುಬಾರಿ ಟೀ, ವೈನ್, ಮೆಡಿಸಿನ್ಸ್ ಮತ್ತು ಕ್ಯಾಶ್ ಗಿಫ್ಟ್ ಕೊಟ್ಟರು!",
+        "zoom_from": 1.0,
+        "zoom_to": 1.12,
     },
     {
-        "type": "item",
-        "num": 4,
-        "duration": 25.0,
-        "bg": "#1f0505",
-        "rays": True,
-        "confetti": False,
-        "image_queries": ["AB de Villiers Virat Kohli", "AB de Villiers batting", "Virat Kohli batting"],
-        "must_match": ["de villiers", "villiers", "virat", "kohli"],
-        "year": "CHAPTER 4 • UNBREAKABLE BOND",
-        "headline": "ವಿರಾಟ್ - ಎಬಿಡಿ ಜೋಡಿ",
-        "big_stat": "229",
-        "stat_label": "IPL ಇತಿಹಾಸದ ಅತಿ ದೊಡ್ಡ ಜೊತೆಯಾಟ!",
-        "details": [
-            "2016 ರಲ್ಲಿ ಗುಜರಾತ್ ಲಯನ್ಸ್ ವಿರುದ್ಧ ಇಬ್ಬರ ಶತಕದ ಅಬ್ಬರ",
-            "ಎಬಿಡಿ ಕೇವಲ 52 ಎಸೆತಗಳಲ್ಲಿ ಅಜೇಯ 129* ರನ್",
-            "ಕ್ರಿಕೆಟ್ ಲೋಕದ ಅತ್ಯಂತ ಪ್ರೀತಿಯ ಗೆಳೆತನ!",
-        ],
+        "id": "chef_shock",
+        "duration": 5.0,
+        "caption": "ಗಿಫ್ಟ್ ನೋಡಿ ಹೆಡ್ ಶೆಫ್‌ಗೆ ಫುಲ್ ಶಾಕ್ ಆಯ್ತು! 😱",
+        "zoom_from": 1.08,
+        "zoom_to": 1.0,
     },
     {
-        "type": "item",
-        "num": 5,
-        "duration": 25.0,
-        "bg": "#1c0a04",
-        "rays": True,
-        "confetti": False,
-        "image_queries": ["AB de Villiers century", "AB de Villiers celebration", "AB de Villiers 2015"],
-        "must_match": ["de villiers", "villiers"],
-        "year": "CHAPTER 5 • SIGNATURE KNOCK",
-        "headline": "ಅಜೇಯ 133* ರನ್‌ಗಳ ಸಿಡಿಲು",
-        "big_stat": "133*",
-        "stat_label": "ಕೇವಲ 59 ಎಸೆತಗಳಲ್ಲಿ ಮುಂಬೈ ವಿರುದ್ಧ ಅಬ್ಬರ",
-        "details": [
-            "2015 ರಲ್ಲಿ ವಾಂಖೆಡೆ ಸ್ಟೇಡಿಯಂನಲ್ಲಿ 19 ಬೌಂಡರಿ & 4 ಸಿಕ್ಸರ್",
-            "2016 ಕ್ವಾಲಿಫೈಯರ್-1 ರಲ್ಲಿ 79* ರನ್ ಗಳಿಸಿ ಫೈನಲ್‌ಗೆ ಎಂಟ್ರಿ",
-            "ಸೋಲುವ ಪಂದ್ಯಗಳನ್ನೂ ಏಕಾಂಗಿಯಾಗಿ ಗೆಲ್ಲಿಸಿದ ವೀರ!",
-        ],
+        "id": "owner_kindness",
+        "duration": 9.0,
+        "caption": "“ನಿನಗೆ ದುಡ್ಡಿನ ಕಷ್ಟ ಇರಬಹುದು ಅನ್ನಿಸ್ತು, ಅದಕ್ಕೆ ಈ ಸಣ್ಣ ಗಿಫ್ಟ್...”",
+        "zoom_from": 1.0,
+        "zoom_to": 1.10,
     },
     {
-        "type": "item",
-        "num": 6,
-        "duration": 25.0,
-        "bg": "#0a1026",
-        "rays": False,
-        "confetti": False,
-        "image_queries": ["AB de Villiers fielding", "AB de Villiers wicketkeeper", "AB de Villiers catch"],
-        "must_match": ["de villiers", "villiers"],
-        "year": "CHAPTER 6 • SUPERMAN",
-        "headline": "ಗಾಳಿಯಲ್ಲಿ ಹಾರುವ ಸೂಪರ್‌ಮ್ಯಾನ್",
-        "big_stat": "118",
-        "stat_label": "IPL ಕ್ಯಾಚ್‌ಗಳು • ಅಸಾಧ್ಯ ಫೀಲ್ಡಿಂಗ್",
-        "details": [
-            "2018 ರಲ್ಲಿ ಬೌಂಡರಿ ಲೈನ್ ಬಳಿ ಹಿಡಿದ ಆ 'ಸ್ಪೈಡರ್-ಮ್ಯಾನ್' ಕ್ಯಾಚ್",
-            "ಬ್ಯಾಟಿಂಗ್, ಕೀಪಿಂಗ್, ಫೀಲ್ಡಿಂಗ್ - ಎಲ್ಲದರಲ್ಲೂ ನಂಬರ್ 1",
-            "ಕ್ರಿಕೆಟ್ ಮೈದಾನದ ನಿಜವಾದ ಸೂಪರ್ ಹೀರೋ!",
-        ],
+        "id": "floor_crack",
+        "duration": 6.0,
+        "caption": "ಶೆಫ್‌ಗೆ ಕಾಲ ಕೆಳಗಿನ ನೆಲವೇ ಕುಸಿದಂತಾಯಿತು... ಮಾತಾಡಲು ಪದಗಳೇ ಸಿಗಲಿಲ್ಲ!",
+        "zoom_from": 1.0,
+        "zoom_to": 1.15,
     },
     {
-        "type": "item",
-        "num": 7,
-        "duration": 25.0,
-        "bg": "#211204",
-        "rays": True,
-        "confetti": True,
-        "trophy": True,
-        "image_queries": ["M. Chinnaswamy Stadium", "Chinnaswamy Stadium Bangalore", "AB de Villiers"],
-        "must_match": ["chinnaswamy", "de villiers", "villiers"],
-        "year": "CHAPTER 7 • HALL OF FAME",
-        "headline": "ಶಾಶ್ವತ ನೆನಪು • Hall of Fame",
-        "big_stat": "#17",
-        "stat_label": "RCB ಹಾಲ್ ಆಫ್ ಫೇಮ್ ಗೌರವ!",
-        "details": [
-            "ಕನ್ನಡಿಗರ ಪ್ರೀತಿಗೆ ಕನ್ನಡದಲ್ಲೇ ಧನ್ಯವಾದ ಹೇಳಿದ ಎಬಿಡಿ",
-            "ನಿವೃತ್ತಿಯ ನಂತರವೂ ಕಡಿಮೆಯಾಗದ 'ಎಬಿಡಿ... ಎಬಿಡಿ...' ಘೋಷಣೆ",
-            "RCB ಇತಿಹಾಸದ ಅಜರಾಮರ ದಂತಕಥೆ!",
-        ],
+        "id": "hard_work",
+        "duration": 8.0,
+        "caption": "ಆ ದಿನದಿಂದ ಕಿಚನ್‌ನಿಂದ ಒಂದು ವಸ್ತುವೂ ಕಾಣೆಯಾಗಲಿಲ್ಲ — ಡಬಲ್ ಶ್ರಮ ಹಾಕಿದ!",
+        "zoom_from": 1.0,
+        "zoom_to": 1.12,
     },
     {
-        "type": "outro",
-        "duration": 20.0,
-        "bg": "#1a0404",
-        "rays": True,
-        "confetti": True,
-        "image_queries": ["AB de Villiers", "M. Chinnaswamy Stadium"],
-        "must_match": ["de villiers", "villiers", "chinnaswamy"],
-        "question": "Episode 03 'Universe Boss' Chris Gayle ಬೇಕಾ?",
-        "cta": "Comment ಮಾಡಿ • Like ಮಾಡಿ • Share ಮಾಡಿ",
-        "chant": "ಒಬ್ಬ player, ಲಕ್ಷ fans! MR. 360 ABD 👽❤️",
+        "id": "psychology_label",
+        "duration": 11.0,
+        "caption": "ಜವಾಬ್ದಾರಿಯುತ ವ್ಯಕ್ತಿ ಅನ್ನುವ ಲೇಬಲ್ ಕೊಟ್ಟಾಗ ಮೆದುಳು ತಾನಾಗಿಯೇ ಬದಲಾಗುತ್ತೆ!",
+        "zoom_from": 1.0,
+        "zoom_to": 1.10,
+    },
+    {
+        "id": "respect_moral",
+        "duration": 9.0,
+        "caption": "ತಪ್ಪು ಮಾಡಿದಾಗಲೂ ಗೌರವ ಕೊಟ್ಟರೆ ಅವರ ಆತ್ಮಸಾಕ್ಷಿಯೇ ಅವರನ್ನ ಬದಲಾಯಿಸುತ್ತೆ ❤️",
+        "zoom_from": 1.04,
+        "zoom_to": 1.14,
     },
 ]
-
-SKIP_KEYWORDS = (
-    "logo", "flag", "icon", "diagram", "map", "chart", "signature",
-    "emblem", "coat_of_arms", "banner", "poster", "svg", "graph", "jersey"
-)
-USED_HASHES = set()
-ABD_POOL = []
-SSL_CTX = ssl.create_default_context(cafile=certifi.where())
-
-
-def is_suitable_photo(title: str, must_match: list) -> bool:
-    low = title.lower()
-    if any(k in low for k in SKIP_KEYWORDS):
-        return False
-    return any(term in low for term in must_match)
-
-
-def download_image_as_data_uri(img_url: str, mime: str, headers: dict, allow_duplicate: bool = False) -> str:
-    img_req = urllib.request.Request(img_url, headers=headers)
-    with urllib.request.urlopen(img_req, timeout=15, context=SSL_CTX) as img_resp:
-        raw = img_resp.read()
-    if len(raw) < 10000:
-        return ""
-    digest = hashlib.md5(raw).hexdigest()
-    if not allow_duplicate and digest in USED_HASHES:
-        return ""
-    USED_HASHES.add(digest)
-    b64 = base64.b64encode(raw).decode("ascii")
-    return f"data:{mime};base64,{b64}"
-
-
-def fetch_topic_photos(queries: list, must_match: list, max_photos: int = 3) -> list:
-    """Fetches strictly verified AB de Villiers / Chinnaswamy photos from Wikimedia Commons."""
-    headers = {"User-Agent": "RCBReelsGenerator/2.5 (contact: local-script)"}
-    collected = []
-
-    for query in queries:
-        if len(collected) >= max_photos:
-            break
-
-        search_url = (
-            "https://commons.wikimedia.org/w/api.php?action=query&generator=search"
-            f"&gsrsearch={urllib.parse.quote(query)}&gsrnamespace=6&gsrlimit=20"
-            "&prop=imageinfo&iiprop=url|mime|size&iiurlwidth=800&format=json"
-        )
-        try:
-            req = urllib.request.Request(search_url, headers=headers)
-            with urllib.request.urlopen(req, timeout=12, context=SSL_CTX) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-
-            pages = data.get("query", {}).get("pages", {})
-            for page in pages.values():
-                if len(collected) >= max_photos:
-                    break
-                title = page.get("title", "")
-                if not is_suitable_photo(title, must_match):
-                    continue
-                info = page.get("imageinfo", [{}])[0]
-                mime = info.get("mime", "")
-                width = info.get("width", 0)
-                height = info.get("height", 0)
-                img_url = info.get("thumburl") or info.get("url")
-                if img_url and mime in ("image/jpeg", "image/png", "image/webp") and width >= 400 and height >= 280:
-                    uri = download_image_as_data_uri(img_url, mime, headers, allow_duplicate=False)
-                    if uri:
-                        collected.append(uri)
-                        ABD_POOL.append(uri)
-                        print(f"  [+] Suitable photo for '{query}': {title}")
-        except Exception as e:
-            print(f"  [!] Commons search error for '{query}': {e}")
-
-    # Fill remaining slots ONLY from verified AB de Villiers photos already fetched
-    while len(collected) < min(2, max_photos) and ABD_POOL:
-        candidate = ABD_POOL[len(collected) % len(ABD_POOL)]
-        if candidate not in collected:
-            collected.append(candidate)
-        else:
-            break
-
-    return collected
-
 
 HTML_TEMPLATE = """<!DOCTYPE html>
 <html>
@@ -267,227 +90,524 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
     width: 720px; height: 1280px; overflow: hidden;
+    background: #000;
     font-family: 'Nirmala UI', 'Noto Sans Kannada', 'Segoe UI', sans-serif;
-    color: #fff; background: #111; position: relative;
+    display: flex; flex-direction: column; justify-content: space-between; align-items: center;
   }
-  .bg-photo {
-    position: absolute; inset: 0; width: 720px; height: 1280px;
-    object-fit: cover; z-index: 0; opacity: 0.34;
-    filter: contrast(1.15) saturate(1.25);
-    transition: opacity 0.4s ease;
+  .top-bar {
+    width: 100%; height: 185px; background: #000;
+    display: flex; align-items: flex-end; justify-content: center;
+    padding-bottom: 24px; z-index: 5;
   }
-  canvas { position: absolute; inset: 0; width: 720px; height: 1280px; z-index: 1; }
-  .ui {
-    position: relative; z-index: 2; width: 100%; height: 100%;
-    display: flex; flex-direction: column; align-items: center; padding: 46px 38px;
-    text-align: center;
+  .hook-text {
+    color: #ffe600;
+    font-size: 46px;
+    font-weight: 900;
+    letter-spacing: 1px;
+    text-shadow: 0 3px 14px rgba(255, 230, 0, 0.45);
   }
-  .avatar-ring {
-    width: 260px; height: 260px; border-radius: 50%;
-    border: 5px solid #ffca3a;
-    box-shadow: 0 0 38px rgba(255, 202, 58, 0.7);
-    overflow: hidden; margin: 12px 0 22px; background: #220606;
+  .stage-wrap {
+    width: 720px; height: 900px; position: relative; overflow: hidden;
+    background: #1b1b1b;
   }
-  .avatar-ring img { width: 100%; height: 100%; object-fit: cover; object-position: top center; }
-  .photo-card {
-    width: 610px; height: 310px; border-radius: 26px;
-    border: 3px solid rgba(255, 202, 58, 0.85);
-    box-shadow: 0 16px 40px rgba(0,0,0,0.72);
-    overflow: hidden; margin: 14px 0 20px; background: #180606;
-    position: relative;
+  canvas { width: 720px; height: 900px; display: block; }
+  .watermark {
+    position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
+    color: rgba(255,255,255,0.42); font-size: 28px; font-weight: 800;
+    letter-spacing: 1px; pointer-events: none;
   }
-  .photo-card img { width: 100%; height: 100%; object-fit: cover; object-position: top center; }
-  .photo-dots {
-    position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
-    display: flex; gap: 8px; background: rgba(0,0,0,0.55); padding: 5px 12px; border-radius: 20px;
+  .bottom-bar {
+    width: 100%; height: 195px; background: #000;
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+    padding: 20px 34px 0; text-align: center; z-index: 5;
   }
-  .photo-dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,0.4); }
-  .photo-dot.active { background: #ffca3a; transform: scale(1.25); }
-  .gold { color: #ffca3a; text-shadow: 0 0 28px rgba(255, 190, 40, 0.65); }
-  .pills { display: flex; gap: 14px; margin-bottom: 18px; }
-  .pill {
-    width: 42px; height: 42px; border-radius: 50%;
-    border: 2px solid rgba(255,255,255,0.35);
-    display: flex; align-items: center; justify-content: center;
-    font-size: 18px; font-weight: 700; color: rgba(255,255,255,0.5);
-    background: rgba(0,0,0,0.4);
+  .caption-box {
+    color: #ffffff;
+    font-size: 30px;
+    font-weight: 700;
+    line-height: 1.38;
+    min-height: 84px;
   }
-  .pill.done { background: #c92a2a; border-color: #ff6b6b; color: #fff; }
-  .pill.active { background: #ffca3a; border-color: #ffe066; color: #111; transform: scale(1.15); }
-  .year-pill {
-    border: 2px solid #ffca3a; border-radius: 40px; padding: 8px 34px;
-    font-size: 25px; font-weight: 700; color: #ffca3a;
-    background: rgba(0,0,0,0.55); margin-bottom: 14px;
+  .pbar-wrap {
+    width: 640px; height: 6px; background: rgba(255,255,255,0.18);
+    border-radius: 6px; margin-top: 16px; overflow: hidden;
   }
-  .headline { font-size: 42px; font-weight: 800; margin-bottom: 8px; text-shadow: 0 4px 16px #000; }
-  .big-stat { font-size: 124px; font-weight: 900; line-height: 1; margin: 4px 0 12px; }
-  .stat-label { font-size: 30px; font-weight: 700; margin-bottom: 16px; text-shadow: 0 3px 12px #000; }
-  .detail {
-    font-size: 25px; color: #f8f9fa; margin: 5px 0; line-height: 1.35;
-    background: rgba(0,0,0,0.5); padding: 6px 20px; border-radius: 14px;
-  }
-  .intro-rcb { font-size: 130px; font-weight: 900; letter-spacing: 6px; line-height: 1; }
-  .intro-top { font-size: 68px; font-weight: 900; margin: 10px 0 22px; letter-spacing: 3px; }
-  .intro-sub { font-size: 46px; font-weight: 800; margin-bottom: 45px; }
-  .intro-badge {
-    border: 2px solid #ffca3a; border-radius: 50px; padding: 16px 30px;
-    font-size: 25px; color: #ffe066; background: rgba(0,0,0,0.6);
-  }
-  .bubble {
-    background: #f8f0e3; color: #3b2f2f; border-radius: 45px;
-    padding: 22px 80px; font-size: 50px; font-weight: 900; margin: 32px 0;
-    box-shadow: 0 12px 35px rgba(0,0,0,0.5);
-  }
-  .progress-bar {
-    position: absolute; bottom: 0; left: 0; height: 10px;
-    background: #ffca3a; z-index: 5;
-  }
+  .pbar { height: 100%; background: #ffe600; width: 0%; }
 </style>
 </head>
 <body>
-<img id="bgPhoto" class="bg-photo" src="" />
-<canvas id="bgCanvas" width="720" height="1280"></canvas>
-<div class="ui" id="ui"></div>
-<div class="progress-bar" id="pbar"></div>
+  <div class="top-bar">
+    <div class="hook-text" id="hookText">ಕೊನೆವರೆಗೂ ನೋಡಿ..! ✋</div>
+  </div>
+  <div class="stage-wrap">
+    <canvas id="sceneCanvas" width="720" height="900"></canvas>
+    <div class="watermark">Yochne.maadu</div>
+  </div>
+  <div class="bottom-bar">
+    <div class="caption-box" id="captionBox"></div>
+    <div class="pbar-wrap"><div class="pbar" id="pbar"></div></div>
+  </div>
 
 <script>
-const SLIDES = __SLIDES_JSON__;
-const TOTAL_DURATION = SLIDES.reduce((acc, s) => acc + s.duration, 0);
-const bgPhoto = document.getElementById('bgPhoto');
-const canvas = document.getElementById('bgCanvas');
+const SCENES = __SCENES_JSON__;
+const TOTAL_DURATION = SCENES.reduce((a, s) => a + s.duration, 0);
+const canvas = document.getElementById('sceneCanvas');
 const ctx = canvas.getContext('2d');
-const ui = document.getElementById('ui');
+const captionBox = document.getElementById('captionBox');
 const pbar = document.getElementById('pbar');
+const hookText = document.getElementById('hookText');
 
-const particles = Array.from({length: 70}, (_, i) => ({
-  x: (i * 97) % 720,
-  y: (i * 173) % 1280,
-  w: 8 + (i % 8),
-  h: 5 + (i % 5),
-  speed: 140 + (i % 5) * 45,
-  color: ['#ffca3a', '#ff4d4d', '#ffffff', '#ffa94d'][i % 4]
-}));
+function drawKitchenBg() {
+  // Mint tile wall
+  ctx.fillStyle = '#cbe7d8';
+  ctx.fillRect(0, 0, 720, 620);
+  ctx.strokeStyle = 'rgba(0,0,0,0.08)';
+  ctx.lineWidth = 2;
+  for (let x = 0; x <= 720; x += 60) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 620); ctx.stroke();
+  }
+  for (let y = 0; y <= 620; y += 60) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(720, y); ctx.stroke();
+  }
+  // Checkered floor
+  ctx.fillStyle = '#aeb6bf';
+  ctx.fillRect(0, 620, 720, 280);
+  for (let r = 0; r < 5; r++) {
+    for (let c = 0; c < 10; c++) {
+      if ((r + c) % 2 === 0) {
+        ctx.fillStyle = '#d5dbdb';
+        ctx.fillRect(c * 72, 620 + r * 56, 72, 56);
+      }
+    }
+  }
+  // Stove & exhaust hood
+  ctx.fillStyle = '#7f8c8d';
+  ctx.fillRect(230, 80, 260, 140);
+  ctx.fillStyle = '#bdc3c7';
+  ctx.beginPath();
+  ctx.moveTo(230, 220); ctx.lineTo(490, 220); ctx.lineTo(540, 290); ctx.lineTo(180, 290);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#95a5a6';
+  ctx.fillRect(200, 440, 320, 180);
+  // Pantry shelf on left
+  ctx.fillStyle = '#8e6b4e';
+  ctx.fillRect(20, 180, 145, 440);
+  const jarColors = ['#e74c3c', '#f1c40f', '#2ecc71', '#e67e22', '#9b59b6'];
+  for (let row = 0; row < 4; row++) {
+    ctx.fillStyle = '#5d4037';
+    ctx.fillRect(20, 250 + row * 95, 145, 10);
+    for (let j = 0; j < 3; j++) {
+      ctx.fillStyle = jarColors[(row + j) % jarColors.length];
+      ctx.fillRect(32 + j * 42, 205 + row * 95, 30, 45);
+    }
+  }
+}
+
+function drawOfficeBg() {
+  // Warm office walls
+  ctx.fillStyle = '#e6c89c';
+  ctx.fillRect(0, 0, 720, 620);
+  // Floor
+  ctx.fillStyle = '#9e7348';
+  ctx.fillRect(0, 620, 720, 280);
+  // Window with blinds on left
+  ctx.fillStyle = '#fff5d6';
+  ctx.fillRect(25, 120, 175, 310);
+  ctx.strokeStyle = '#6e4726';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(25, 120, 175, 310);
+  ctx.lineWidth = 3;
+  for (let y = 140; y < 420; y += 22) {
+    ctx.beginPath(); ctx.moveTo(25, y); ctx.lineTo(200, y); ctx.stroke();
+  }
+  // Framed wall art
+  ctx.fillStyle = '#f8f1e5';
+  ctx.fillRect(510, 150, 165, 195);
+  ctx.strokeStyle = '#5d4037';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(510, 150, 165, 195);
+  ctx.fillStyle = '#c05621';
+  ctx.beginPath(); ctx.arc(575, 240, 42, 0, Math.PI * 2); ctx.fill();
+  // Executive leather chair
+  ctx.fillStyle = '#3e2723';
+  ctx.beginPath(); ctx.roundRect(275, 250, 170, 240, 28); ctx.fill();
+}
+
+function drawDesk() {
+  ctx.fillStyle = '#6d4423';
+  ctx.beginPath(); ctx.roundRect(70, 475, 580, 190, 14); ctx.fill();
+  ctx.strokeStyle = '#3e2723';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  // Laptop
+  ctx.fillStyle = '#bdc3c7';
+  ctx.beginPath(); ctx.moveTo(120, 425); ctx.lineTo(235, 425); ctx.lineTo(245, 495); ctx.lineTo(130, 495); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#7f8c8d';
+  ctx.fillRect(130, 495, 135, 10);
+}
+
+function drawStickHead(x, y, r, expr = 'neutral', hasGlasses = false, hasMustache = false, hasChefHat = false) {
+  ctx.save();
+  ctx.translate(x, y);
+
+  if (hasChefHat) {
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(-28, -r - 24, 24, 0, Math.PI * 2);
+    ctx.arc(0, -r - 34, 28, 0, Math.PI * 2);
+    ctx.arc(28, -r - 24, 24, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+    ctx.fillRect(-34, -r - 22, 68, 28);
+    ctx.strokeRect(-34, -r - 22, 68, 28);
+  }
+
+  // Head circle
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#111111';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Hair for owner/boy
+  if (!hasChefHat) {
+    ctx.fillStyle = '#111111';
+    ctx.beginPath();
+    ctx.arc(0, -6, r + 2, Math.PI * 1.05, Math.PI * 1.98);
+    ctx.fill();
+  }
+
+  // Eyes
+  ctx.fillStyle = '#111';
+  if (expr === 'shock') {
+    ctx.beginPath(); ctx.arc(-18, -8, 12, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(18, -8, 12, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(-18, -8, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(18, -8, 3, 0, Math.PI * 2); ctx.fill();
+  } else {
+    ctx.beginPath(); ctx.arc(-17, -8, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(17, -8, 5, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Eyebrows
+  ctx.lineWidth = 4;
+  if (expr === 'sad' || expr === 'guilty') {
+    ctx.beginPath(); ctx.moveTo(-28, -18); ctx.lineTo(-8, -24); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(8, -24); ctx.lineTo(28, -18); ctx.stroke();
+  } else if (expr === 'determined') {
+    ctx.beginPath(); ctx.moveTo(-28, -24); ctx.lineTo(-8, -16); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(8, -16); ctx.lineTo(28, -24); ctx.stroke();
+  }
+
+  if (hasGlasses) {
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(-33, -20, 28, 20);
+    ctx.strokeRect(5, -20, 28, 20);
+    ctx.beginPath(); ctx.moveTo(-5, -10); ctx.lineTo(5, -10); ctx.stroke();
+  }
+
+  if (hasMustache) {
+    ctx.fillStyle = '#111';
+    ctx.beginPath();
+    ctx.ellipse(-11, 10, 11, 5, -0.2, 0, Math.PI * 2);
+    ctx.ellipse(11, 10, 11, 5, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Mouth
+  ctx.strokeStyle = '#111';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  if (expr === 'smile' || expr === 'determined') {
+    ctx.arc(0, 16, 16, 0.15 * Math.PI, 0.85 * Math.PI);
+  } else if (expr === 'shock') {
+    ctx.ellipse(0, 24, 13, 18, 0, 0, Math.PI * 2);
+  } else if (expr === 'sad' || expr === 'guilty') {
+    ctx.arc(0, 32, 15, 1.15 * Math.PI, 1.85 * Math.PI);
+  } else {
+    ctx.moveTo(-14, 22); ctx.lineTo(14, 22);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawOwnerBody(x, y, armPose = 'normal') {
+  ctx.save();
+  ctx.translate(x, y);
+  // Shirt + dark waistcoat
+  ctx.fillStyle = '#f5e6d3';
+  ctx.strokeStyle = '#111';
+  ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.roundRect(-42, 0, 84, 145, 14); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#2c3e50';
+  ctx.beginPath(); ctx.roundRect(-36, 0, 72, 145, 10); ctx.fill(); ctx.stroke();
+  // Tie
+  ctx.fillStyle = '#c0392b';
+  ctx.beginPath(); ctx.moveTo(0, 5); ctx.lineTo(-9, 95); ctx.lineTo(0, 110); ctx.lineTo(9, 95); ctx.closePath(); ctx.fill();
+
+  // Arms
+  ctx.strokeStyle = '#111';
+  ctx.lineWidth = 6;
+  if (armPose === 'think') {
+    ctx.beginPath(); ctx.moveTo(-40, 20); ctx.lineTo(-65, 95); ctx.lineTo(-10, 115); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(40, 20); ctx.lineTo(75, -10); ctx.lineTo(22, -48); ctx.stroke();
+  } else if (armPose === 'wave') {
+    ctx.beginPath(); ctx.moveTo(-40, 20); ctx.lineTo(-105, -35); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(40, 20); ctx.lineTo(65, 110); ctx.stroke();
+  } else {
+    ctx.beginPath(); ctx.moveTo(-40, 20); ctx.lineTo(-65, 110); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(40, 20); ctx.lineTo(95, 75); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawChefBody(x, y, pose = 'stand') {
+  ctx.save();
+  ctx.translate(x, y);
+  // Chef coat
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#111';
+  ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.roundRect(-44, 0, 88, 145, 14); ctx.fill(); ctx.stroke();
+  // Red neckerchief
+  ctx.fillStyle = '#c0392b';
+  ctx.beginPath(); ctx.moveTo(-22, 0); ctx.lineTo(22, 0); ctx.lineTo(0, 26); ctx.closePath(); ctx.fill();
+  // Black apron
+  ctx.fillStyle = '#2d3436';
+  ctx.fillRect(-44, 95, 88, 110);
+  ctx.strokeRect(-44, 95, 88, 110);
+
+  // Legs
+  ctx.strokeStyle = '#111';
+  ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.moveTo(-20, 205); ctx.lineTo(-24, 305); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(20, 205); ctx.lineTo(24, 305); ctx.stroke();
+
+  // Arms
+  if (pose === 'hands_on_hips') {
+    ctx.beginPath(); ctx.moveTo(-44, 20); ctx.lineTo(-82, 65); ctx.lineTo(-44, 100); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(44, 20); ctx.lineTo(82, 65); ctx.lineTo(44, 100); ctx.stroke();
+  } else {
+    ctx.beginPath(); ctx.moveTo(-44, 20); ctx.lineTo(-62, 115); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(44, 20); ctx.lineTo(62, 115); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawGiftBasket(cx, cy, scale = 1.0) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+
+  // Tea tin
+  ctx.fillStyle = '#1e5631';
+  ctx.strokeStyle = '#d4af37';
+  ctx.lineWidth = 4;
+  ctx.fillRect(-130, -120, 95, 130);
+  ctx.strokeRect(-130, -120, 95, 130);
+
+  // Bottle
+  ctx.fillStyle = '#5c1a1b';
+  ctx.fillRect(-15, -165, 44, 175);
+  ctx.fillStyle = '#d4af37';
+  ctx.fillRect(-7, -185, 28, 25);
+
+  // Medicine boxes
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#2980b9';
+  ctx.lineWidth = 3;
+  ctx.fillRect(45, -105, 55, 105);
+  ctx.strokeRect(45, -105, 55, 105);
+  ctx.fillStyle = '#2980b9';
+  ctx.fillRect(67, -75, 12, 36);
+  ctx.fillRect(55, -63, 36, 12);
+
+  // Cash notes fan
+  for (let i = 0; i < 4; i++) {
+    ctx.save();
+    ctx.translate(25 + i * 16, -25);
+    ctx.rotate(-0.25 + i * 0.14);
+    ctx.fillStyle = i % 2 === 0 ? '#7dcea0' : '#f5b041';
+    ctx.strokeStyle = '#145a32';
+    ctx.lineWidth = 2;
+    ctx.fillRect(0, -40, 75, 42);
+    ctx.strokeRect(0, -40, 75, 42);
+    ctx.restore();
+  }
+
+  // Woven basket base
+  ctx.fillStyle = '#c87d32';
+  ctx.strokeStyle = '#5d3a1a';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(-165, 0); ctx.lineTo(165, 0); ctx.lineTo(135, 115); ctx.lineTo(-135, 115);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+
+  // Red ribbon bow
+  ctx.fillStyle = '#c0392b';
+  ctx.beginPath(); ctx.ellipse(-28, 12, 26, 14, -0.3, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(28, 12, 26, 14, 0.3, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(0, 12, 12, 0, Math.PI * 2); ctx.fill();
+
+  ctx.restore();
+}
 
 window.renderAtTime = function(t) {
-  let elapsed = 0, slide = SLIDES[SLIDES.length - 1], localT = 0;
-  for (const s of SLIDES) {
+  let elapsed = 0, scene = SCENES[SCENES.length - 1], localT = 0;
+  for (const s of SCENES) {
     if (t < elapsed + s.duration) {
-      slide = s; localT = t - elapsed; break;
+      scene = s; localT = t - elapsed; break;
     }
     elapsed += s.duration;
   }
 
-  const photos = slide.images || [];
-  let activeImg = '';
-  let photoIdx = 0;
-  let subProgress = localT / slide.duration;
-  if (photos.length > 0) {
-    const slotDur = slide.duration / photos.length;
-    photoIdx = Math.min(photos.length - 1, Math.floor(localT / slotDur));
-    activeImg = photos[photoIdx];
-    subProgress = (localT - photoIdx * slotDur) / slotDur;
-  }
-
-  const zoom = 1.0 + subProgress * 0.14;
-  const panX = (photoIdx % 2 === 0 ? 1 : -1) * (subProgress - 0.5) * 18;
-
-  if (activeImg) {
-    bgPhoto.style.display = 'block';
-    if (bgPhoto.getAttribute('data-idx') !== `${slide.year}_${photoIdx}`) {
-      bgPhoto.src = activeImg;
-      bgPhoto.setAttribute('data-idx', `${slide.year}_${photoIdx}`);
-    }
-    bgPhoto.style.transform = `scale(${zoom.toFixed(4)}) translateX(${panX.toFixed(1)}px)`;
-  } else {
-    bgPhoto.style.display = 'none';
-  }
-
-  ctx.clearRect(0, 0, 720, 1280);
-  ctx.fillStyle = activeImg ? slide.bg + 'bf' : slide.bg;
-  ctx.fillRect(0, 0, 720, 1280);
-
-  if (slide.rays) {
-    ctx.save();
-    ctx.translate(360, 640);
-    ctx.rotate(t * 0.18);
-    const numRays = 24;
-    for (let i = 0; i < numRays; i++) {
-      ctx.rotate((Math.PI * 2) / numRays);
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 180, 50, 0.08)' : 'rgba(0, 0, 0, 0.16)';
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(-45, -1000);
-      ctx.lineTo(45, -1000);
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.restore();
-  }
-
-  if (slide.confetti) {
-    for (const p of particles) {
-      const py = (p.y + t * p.speed) % 1280;
-      const px = p.x + Math.sin(t * 2 + p.y) * 18;
-      ctx.fillStyle = p.color;
-      ctx.fillRect(px, py, p.w, p.h);
-    }
-  }
+  const prog = localT / scene.duration;
+  const zoom = scene.zoom_from + (scene.zoom_to - scene.zoom_from) * prog;
+  const bob = Math.sin(t * 4.5) * 4;
 
   pbar.style.width = `${Math.min(100, (t / TOTAL_DURATION) * 100)}%`;
+  captionBox.textContent = scene.caption;
+  hookText.style.transform = `scale(${1 + Math.sin(t * 3) * 0.025})`;
 
-  const fade = (start, dur = 0.45) => Math.min(1, Math.max(0, (localT - start) / dur));
-  const pop = (start) => 0.78 + 0.22 * fade(start, 0.35);
+  ctx.save();
+  ctx.clearRect(0, 0, 720, 900);
+  ctx.translate(360, 450);
+  ctx.scale(zoom, zoom);
+  ctx.translate(-360, -450);
 
-  if (slide.type === 'intro') {
-    const avatarHtml = activeImg
-      ? `<div class="avatar-ring" style="opacity:${fade(0.1)}; transform:scale(${pop(0.1)})"><img src="${activeImg}" style="transform:scale(${zoom.toFixed(3)})"/></div>`
-      : `<div style="height:140px"></div>`;
-    ui.innerHTML = `
-      ${avatarHtml}
-      <div class="intro-rcb gold" style="opacity:${fade(0.25)}; transform:scale(${pop(0.25)})">${slide.title_top}</div>
-      <div class="intro-top" style="opacity:${fade(0.65)}">${slide.title_main}</div>
-      <div class="intro-sub" style="opacity:${fade(1.2)}">${slide.subtitle}</div>
-      <div class="intro-badge" style="opacity:${fade(1.8)}">${slide.badge}</div>
-    `;
-  } else if (slide.type === 'item') {
-    const pillsHtml = [1,2,3,4,5,6,7].map(n => {
-      const cls = n < slide.num ? 'done' : (n === slide.num ? 'active' : '');
-      return `<div class="pill ${cls}">${n}</div>`;
-    }).join('');
+  if (scene.id === 'peek_steal') {
+    drawKitchenBg();
+    const sneakX = 330 + Math.sin(localT * 1.4) * 35;
+    drawChefBody(sneakX, 390 + bob, 'stand');
+    drawStickHead(sneakX, 330 + bob, 46, 'guilty', false, false, true);
+    // Grocery bag in chef hands
+    ctx.fillStyle = '#b9935a';
+    ctx.fillRect(sneakX - 45, 435 + bob, 90, 95);
+    ctx.fillStyle = '#27ae60';
+    ctx.beginPath(); ctx.arc(sneakX - 15, 428 + bob, 18, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#e74c3c';
+    ctx.beginPath(); ctx.arc(sneakX + 20, 432 + bob, 16, 0, Math.PI * 2); ctx.fill();
 
-    const dotsHtml = photos.length > 1
-      ? `<div class="photo-dots">${photos.map((_, idx) => `<div class="photo-dot ${idx === photoIdx ? 'active' : ''}"></div>`).join('')}</div>`
-      : '';
+    // Porthole door frame on left with owner peeking
+    ctx.fillStyle = '#7f8c8d';
+    ctx.fillRect(0, 0, 145, 900);
+    drawOwnerBody(95, 470, 'normal');
+    drawStickHead(115, 405, 52, 'shock', true, true, false);
+  } else if (scene.id === 'dilemma') {
+    drawOfficeBg();
+    drawOwnerBody(340, 390 + bob, 'think');
+    drawStickHead(340, 325 + bob, 54, 'sad', true, true, false);
+    // Question marks floating
+    ctx.fillStyle = '#c0392b';
+    ctx.font = '900 54px sans-serif';
+    ctx.fillText('?', 235, 250 - bob);
+    ctx.fillText('?', 435, 235 + bob);
+  } else if (scene.id === 'idea') {
+    drawOfficeBg();
+    drawOwnerBody(360, 390, 'think');
+    drawStickHead(360, 325, 54, 'smile', true, true, false);
+    drawDesk();
+    // Glowing lightbulb
+    const glow = 0.65 + 0.35 * Math.sin(t * 10);
+    ctx.fillStyle = `rgba(255, 230, 0, ${glow})`;
+    ctx.beginPath(); ctx.arc(360, 175, 56, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffe600';
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(360, 175, 34, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#7f8c8d';
+    ctx.fillRect(346, 205, 28, 18);
+  } else if (scene.id === 'gift_basket') {
+    drawOfficeBg();
+    drawOwnerBody(360, 330, 'smile');
+    drawStickHead(360, 272, 44, 'smile', true, true, false);
+    drawDesk();
+    drawGiftBasket(360, 660 + bob * 0.5, 1.15);
+  } else if (scene.id === 'chef_shock') {
+    drawOfficeBg();
+    drawChefBody(360, 385, 'stand');
+    drawStickHead(360, 320, 56, 'shock', false, false, true);
+    drawGiftBasket(360, 545, 0.72);
+    // Shock lines
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = 5;
+    for (let a = -0.8; a <= 0.8; a += 0.4) {
+      ctx.beginPath();
+      ctx.moveTo(360 + Math.sin(a) * 110, 250 - Math.cos(a) * 60);
+      ctx.lineTo(360 + Math.sin(a) * 145, 250 - Math.cos(a) * 85);
+      ctx.stroke();
+    }
+  } else if (scene.id === 'owner_kindness') {
+    drawOfficeBg();
+    drawOwnerBody(460, 355 + bob * 0.5, 'wave');
+    drawStickHead(460, 295 + bob * 0.5, 48, 'smile', true, true, false);
+    drawDesk();
+    // Chef foreground back-shoulder + basket
+    drawChefBody(190, 480, 'stand');
+    drawStickHead(190, 415, 52, 'neutral', false, false, true);
+    drawGiftBasket(310, 610, 0.68);
+  } else if (scene.id === 'floor_crack') {
+    drawOfficeBg();
+    drawDesk();
+    // Ground cracks under chef
+    ctx.strokeStyle = '#2c1e16';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(110, 770); ctx.lineTo(240, 735); ctx.lineTo(350, 765); ctx.lineTo(490, 730); ctx.lineTo(610, 780);
+    ctx.moveTo(240, 735); ctx.lineTo(290, 830);
+    ctx.moveTo(410, 750); ctx.lineTo(450, 845);
+    ctx.stroke();
 
-    const photoCardHtml = activeImg
-      ? `<div class="photo-card" style="opacity:${fade(0.45)}"><img src="${activeImg}" style="transform:scale(${zoom.toFixed(3)}) translateX(${panX.toFixed(1)}px)"/>${dotsHtml}</div>`
-      : '';
+    drawChefBody(360, 430 + bob, 'stand');
+    drawStickHead(360, 365 + bob, 52, 'guilty', false, false, true);
+    drawGiftBasket(360, 565 + bob, 0.65);
+  } else if (scene.id === 'hard_work') {
+    drawKitchenBg();
+    drawChefBody(360, 385 + bob, 'hands_on_hips');
+    drawStickHead(360, 320 + bob, 54, 'determined', false, false, true);
+    // Sparkles around spotless kitchen
+    ctx.fillStyle = '#ffe600';
+    for (let i = 0; i < 6; i++) {
+      const sx = 120 + i * 95;
+      const sy = 160 + ((i % 2) * 140) + Math.sin(t * 6 + i) * 12;
+      ctx.beginPath(); ctx.arc(sx, sy, 8, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (scene.id === 'psychology_label') {
+    // Clean psychology explanation backdrop
+    const grad = ctx.createRadialGradient(360, 420, 40, 360, 420, 460);
+    grad.addColorStop(0, '#ffffff');
+    grad.addColorStop(1, '#cfe4f7');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 720, 900);
 
-    const detailsHtml = slide.details.map((d, i) =>
-      `<div class="detail" style="opacity:${fade(2.2 + i * 0.35)}">${d}</div>`
-    ).join('');
+    drawChefBody(360, 395 + bob, 'stand');
+    drawStickHead(360, 330 + bob, 56, 'smile', false, false, false);
+    // Glowing green "Responsible" badge on chest
+    ctx.fillStyle = '#27ae60';
+    ctx.strokeStyle = '#f1c40f';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(395, 435); ctx.lineTo(425, 445); ctx.lineTo(420, 478); ctx.lineTo(395, 492); ctx.lineTo(370, 478); ctx.lineTo(365, 445);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+  } else if (scene.id === 'respect_moral') {
+    const grad = ctx.createRadialGradient(360, 420, 40, 360, 420, 460);
+    grad.addColorStop(0, '#fff9e6');
+    grad.addColorStop(1, '#f9d5a7');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 720, 900);
 
-    ui.innerHTML = `
-      <div class="pills">${pillsHtml}</div>
-      <div class="year-pill" style="opacity:${fade(0.2)}">${slide.year}</div>
-      <div class="headline" style="opacity:${fade(0.4)}">${slide.headline}</div>
-      ${photoCardHtml}
-      <div class="big-stat gold" style="opacity:${fade(1.1)}; transform:scale(${pop(1.1)})">${slide.big_stat}</div>
-      <div class="stat-label" style="opacity:${fade(1.6)}">${slide.stat_label}</div>
-      ${detailsHtml}
-    `;
-  } else if (slide.type === 'outro') {
-    const avatarHtml = activeImg
-      ? `<div class="avatar-ring" style="opacity:${fade(0.1)}"><img src="${activeImg}"/></div>`
-      : `<div style="height:120px"></div>`;
-    ui.innerHTML = `
-      ${avatarHtml}
-      <div class="headline" style="font-size:44px; opacity:${fade(0.3)}">${slide.question}</div>
-      <div class="bubble" style="opacity:${fade(0.8)}; transform:scale(${pop(0.8)})">• • •</div>
-      <div class="detail" style="font-size:30px; margin-bottom:45px; opacity:${fade(1.4)}">${slide.cta}</div>
-      <div class="headline gold" style="font-size:46px; opacity:${fade(2.0)}">${slide.chant}</div>
-    `;
+    // Owner and Chef standing side by side smiling
+    drawOwnerBody(250, 400 + bob, 'smile');
+    drawStickHead(250, 338 + bob, 50, 'smile', true, true, false);
+    drawChefBody(470, 400 - bob, 'hands_on_hips');
+    drawStickHead(470, 338 - bob, 50, 'smile', false, false, true);
   }
+
+  ctx.restore();
 };
 </script>
 </body>
@@ -496,19 +616,11 @@ window.renderAtTime = function(t) {
 
 
 def build_video():
-    print("Fetching strictly verified AB de Villiers & Chinnaswamy photos...")
-    for idx, s in enumerate(SLIDES):
-        queries = s.get("image_queries", [])
-        must_match = s.get("must_match", ["de villiers", "villiers"])
-        print(f"Slide {idx + 1}/{len(SLIDES)}: searching {queries}")
-        s["images"] = fetch_topic_photos(queries, must_match=must_match, max_photos=3)
-        print(f"  -> Loaded {len(s['images'])} suitable photos for slide {idx + 1}")
-
-    total_duration = sum(s["duration"] for s in SLIDES)
+    total_duration = sum(s["duration"] for s in SCENES)
     total_frames = int(total_duration * FPS)
-    html_content = HTML_TEMPLATE.replace("__SLIDES_JSON__", json.dumps(SLIDES, ensure_ascii=False))
+    html_content = HTML_TEMPLATE.replace("__SCENES_JSON__", json.dumps(SCENES, ensure_ascii=False))
 
-    html_path = os.path.abspath("temp_reel.html")
+    html_path = os.path.abspath("temp_story_reel.html")
     with open(html_path, "w", encoding="utf-8") as f:
         f.write(html_content)
 
@@ -547,7 +659,7 @@ def build_video():
     proc.stdin.close()
     proc.wait()
     os.remove(html_path)
-    print(f"Done! Saved 3m30s Episode 02 video to: {OUTPUT_VIDEO}")
+    print(f"Done! Saved 76s story video to: {OUTPUT_VIDEO}")
 
 
 if __name__ == "__main__":
