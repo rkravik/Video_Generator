@@ -1,23 +1,21 @@
 import base64
 import hashlib
 import json
-from pathlib import Path
+import os
+import ssl
 import subprocess
+import urllib.parse
 import urllib.request
+import certifi
 import imageio_ffmpeg
 from playwright.sync_api import sync_playwright
 
-OUTPUT_VIDEO = "Player_Spotlight_Ep1_Virat.mp4"
-CACHE_DIR = Path("cache_images")
+OUTPUT_VIDEO = "Player_Spotlight_Ep2_ABD.mp4"
 WIDTH, HEIGHT = 720, 1280
 FPS = 30
 
 # Total duration = 210.0s (3 minutes 30 seconds)
-# Uses ONLY the URLs in each slide's "image_urls" list.
-# Supported image_pos values:
-#   "top-left", "top-right", "center", "bottom-left", "bottom-right", "bottom-center"
-# Supported image_fit values:
-#   "contain" (fits whole image without cropping) or "cover" (fills frame)
+# Strictly verified AB de Villiers & Chinnaswamy Stadium queries + 1-to-7 chapter pills
 SLIDES = [
     {
         "type": "intro",
@@ -25,16 +23,12 @@ SLIDES = [
         "bg": "#1a0404",
         "rays": True,
         "confetti": False,
-        "use_image": True,
-        "image_fit": "contain",
-        "image_pos": "top-right",
-        "image_urls": [
-            "https://encrypted-tbn1.gstatic.com/images?q=tbn:ANd9GcQY2RjeSpec0NJyq4Xlnsw8A9kTCtfHXIu41qDUbR3DCQofRs804fc_cNUmF5M",
-        ],
+        "image_queries": ["AB de Villiers batting", "AB de Villiers cricket"],
+        "must_match": ["de villiers", "villiers"],
         "title_top": "RCB",
-        "title_main": "KING KOHLI",
+        "title_main": "MR. 360 • ABD",
         "subtitle": "ಒಬ್ಬ player, ಲಕ್ಷ fans!",
-        "badge": "PLAYER SPOTLIGHT • EPISODE 01 ❤️💛",
+        "badge": "PLAYER SPOTLIGHT • EPISODE 02 ❤️💛",
     },
     {
         "type": "item",
@@ -43,69 +37,54 @@ SLIDES = [
         "bg": "#12071a",
         "rays": False,
         "confetti": False,
-        "use_image": True,
-        "image_fit": "contain",
-        "image_pos": "top-left",
-        "image_urls": [
-            "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcToJRg7ZHPM-yRhWfdhwhas9IcXemnV4WCZsr7oKqG0dUseCdOjNT-0i_k&s=10",
-            "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTHPUhiEvd7qDD0JTbsKKJGZQmH-u8vU3qBTNywXw_0_xM4R5XOGFFalhY&s=10",
-        ],
-        "year": "CHAPTER 1 • 2008",
-        "headline": "ಬೆಂಗಳೂರಿಗೆ ಬಂದ ಯುವ ಸಿಂಹ",
-        "big_stat": "2008",
-        "stat_label": "U-19 ವಿಶ್ವಕಪ್ ವಿಜೇತ ನಾಯಕನ ಎಂಟ್ರಿ",
+        "image_queries": ["AB de Villiers South Africa", "AB de Villiers ODI", "AB de Villiers"],
+        "must_match": ["de villiers", "villiers"],
+        "year": "CHAPTER 1 • 2011 ARRIVAL",
+        "headline": "ಬೆಂಗಳೂರಿಗೆ ಬಂದ ಸೂಪರ್‌ಮ್ಯಾನ್",
+        "big_stat": "2011",
+        "stat_label": "RCB ತಂಡಕ್ಕೆ ಎಬಿ ಡಿವಿಲಿಯರ್ಸ್ ಎಂಟ್ರಿ",
         "details": [
-            "19 ವರ್ಷದ ಯುವ ಆಟಗಾರನಾಗಿ RCB ತಂಡಕ್ಕೆ ಸೇರ್ಪಡೆ",
-            "ಆರಂಭಿಕ ಸೀಸನ್‌ನಲ್ಲಿ ಕೇವಲ 165 ರನ್",
-            "ಆದರೆ ಆತನ ಕಣ್ಣಲ್ಲಿತ್ತು ಜಗತ್ತನ್ನೇ ಗೆಲ್ಲುವ ಕಿಚ್ಚು!",
+            "11 ಸೀಸನ್‌ಗಳ ಕಾಲ RCB ಬ್ಯಾಟಿಂಗ್ ಬೆನ್ನೆಲುಬು",
+            "ಸೌತ್ ಆಫ್ರಿಕಾದಿಂದ ಬಂದು ಕನ್ನಡಿಗರ ಹೃದಯ ಗೆದ್ದ ಆಟಗಾರ",
+            "ಚಿನ್ನಸ್ವಾಮಿ ಅಂಗಳದ ಪ್ರೀತಿಯ ಎಬಿಡಿ!",
         ],
     },
     {
         "type": "item",
         "num": 2,
         "duration": 25.0,
-        "bg": "#051911",
+        "bg": "#06141a",
         "rays": False,
         "confetti": False,
-        "use_image": True,
-        "image_fit": "contain",
-        "image_pos": "top-right",
-        "image_urls": [
-            "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRhlAE4c3xP2iTUgCZHLF46Hd7Z70H_twAytm3U2FVR2R1ov7frtiI7INc&s=10",
-            "https://encrypted-tbn2.gstatic.com/images?q=tbn:ANd9GcSlGATIJkDMrYerxMsJxFLoO7KeltNCv2RMjVuYhUKPe3qeIDmH",
-        ],
-        "year": "CHAPTER 2 • LOYALTY",
-        "headline": "ಒಂದೇ ತಂಡ, ಅಚಲ ನಿಯತ್ತು!",
-        "big_stat": "19",
-        "stat_label": "ಸೀಸನ್‌ಗಳು • ಒಂದೇ ಜೆರ್ಸಿ #18",
+        "image_queries": ["AB de Villiers batting", "AB de Villiers shot", "AB de Villiers sweep"],
+        "must_match": ["de villiers", "villiers"],
+        "year": "CHAPTER 2 • MR. 360",
+        "headline": "ಮೈದಾನದ ಮೂಲೆ ಮೂಲೆಗೂ ಸಿಕ್ಸರ್!",
+        "big_stat": "360°",
+        "stat_label": "ಭೌತಶಾಸ್ತ್ರದ ನಿಯಮಗಳನ್ನೇ ಮೀರಿದ ಬ್ಯಾಟಿಂಗ್",
         "details": [
-            "IPL ಇತಿಹಾಸದಲ್ಲಿ ಒಂದೇ ತಂಡಕ್ಕೆ 19 ಸೀಸನ್ ಆಡಿದ ಏಕೈಕ ಆಟಗಾರ",
-            "ಗೆದ್ದಾಗಲೂ, ಸೋತಾಗಲೂ RCB ಬಿಡದ ರಾಜ",
-            "ಬೆಂಗಳೂರಿನ ದತ್ತುಪುತ್ರ ವಿರಾಟ್ ಕೊಹ್ಲಿ!",
+            "ಸ್ಕೂಪ್, ರಿವರ್ಸ್ ಸ್ವೀಪ್, ಸ್ವಿಚ್-ಹಿಟ್ - ಎಲ್ಲವೂ ಸಲೀಸು",
+            "ಬೌಲರ್‌ಗಳಿಗೆ ಫೀಲ್ಡ್ ಸೆಟ್ ಮಾಡುವುದೇ ಅಸಾಧ್ಯ",
+            "ಕ್ರಿಕೆಟ್ ಜಗತ್ತು ಕಂಡ ಅತ್ಯಂತ ಅಪಾಯಕಾರಿ ಬ್ಯಾಟ್ಸ್‌ಮನ್!",
         ],
     },
     {
         "type": "item",
         "num": 3,
         "duration": 25.0,
-        "bg": "#06141a",
+        "bg": "#051911",
         "rays": False,
         "confetti": False,
-        "use_image": True,
-        "image_fit": "contain",
-        "image_pos": "center",
-        "image_urls": [
-            "https://www.royalchallengers.com/PRRCB01/public/styles/1061x767_landscape/public/2020-05/3588749423001_4899940112001_virat100_2.jpg?h=3dbad689&itok=2DU8a2sZ",
-            "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQN9keziF5g0Wd2lPQn6Df27NAdEXfDflXYi1NX5effyxPVgcxu95wbyVI&s=10",
-        ],
-        "year": "CHAPTER 3 • RUN MACHINE",
-        "headline": "IPL ರನ್ ಸಾಮ್ರಾಟ",
-        "big_stat": "9,336",
-        "stat_label": "283 ಪಂದ್ಯಗಳು • 40.42 ಸರಾಸರಿ",
+        "image_queries": ["AB de Villiers portrait", "AB de Villiers Test", "AB de Villiers"],
+        "must_match": ["de villiers", "villiers"],
+        "year": "CHAPTER 3 • IPL DOMINANCE",
+        "headline": "IPL ಇತಿಹಾಸದ ದಿಗ್ಗಜ",
+        "big_stat": "5,162",
+        "stat_label": "184 ಪಂದ್ಯಗಳು • 151.69 ಸ್ಟ್ರೈಕ್ ರೇಟ್",
         "details": [
-            "IPL ಇತಿಹಾಸದ ಅತಿ ಹೆಚ್ಚು ರನ್ ಸರದಾರ",
-            "844 ಬೌಂಡರಿಗಳು ಮತ್ತು 316 ಭರ್ಜರಿ ಸಿಕ್ಸರ್‌ಗಳು",
-            "ಪ್ರತಿ ಮೈಲಿಗಲ್ಲಲ್ಲೂ ಕಿಂಗ್ ಕೊಹ್ಲಿ ಹೆಸರು ಅಜರಾಮರ!",
+            "RCB ಪರ 156 ಪಂದ್ಯಗಳಲ್ಲಿ 4,491 ರನ್‌ಗಳ ಅಬ್ಬರ",
+            "3 ಭರ್ಜರಿ ಶತಕಗಳು ಮತ್ತು 40 ಅರ್ಧಶತಕಗಳು",
+            "413 ಬೌಂಡರಿಗಳು ಮತ್ತು 251 ಆಕಾಶದೆತ್ತರದ ಸಿಕ್ಸರ್‌ಗಳು!",
         ],
     },
     {
@@ -115,21 +94,16 @@ SLIDES = [
         "bg": "#1f0505",
         "rays": True,
         "confetti": False,
-        "use_image": True,
-        "image_fit": "contain",
-        "image_pos": "bottom-right",
-        "image_urls": [
-            "https://i.redd.it/q7dcav2vwx8g1.jpg",
-            "https://encrypted-tbn2.gstatic.com/images?q=tbn:ANd9GcSlGATIJkDMrYerxMsJxFLoO7KeltNCv2RMjVuYhUKPe3qeIDmH",
-        ],
-        "year": "CHAPTER 4 • PEAK 2016",
-        "headline": "ಮರೆಯಲಾಗದ 2016 ಸೀಸನ್",
-        "big_stat": "973",
-        "stat_label": "ಒಂದೇ ಸೀಸನ್‌ನಲ್ಲಿ 4 ಶತಕ & 7 ಅರ್ಧಶತಕ!",
+        "image_queries": ["AB de Villiers Virat Kohli", "AB de Villiers batting", "Virat Kohli batting"],
+        "must_match": ["de villiers", "villiers", "virat", "kohli"],
+        "year": "CHAPTER 4 • UNBREAKABLE BOND",
+        "headline": "ವಿರಾಟ್ - ಎಬಿಡಿ ಜೋಡಿ",
+        "big_stat": "229",
+        "stat_label": "IPL ಇತಿಹಾಸದ ಅತಿ ದೊಡ್ಡ ಜೊತೆಯಾಟ!",
         "details": [
-            "ಕೈಗೆ 9 ಹೊಲಿಗೆ ಬಿದ್ದರೂ 113 ರನ್ ಸಿಡಿಸಿದ ಛಲ",
-            "81.08 ಸರಾಸರಿ ಮತ್ತು 152.03 ಸ್ಟ್ರೈಕ್ ರೇಟ್",
-            "ಇಂದಿಗೂ ಯಾರಿಂದಲೂ ಮುರಿಯಲಾಗದ ವಿಶ್ವದಾಖಲೆ!",
+            "2016 ರಲ್ಲಿ ಗುಜರಾತ್ ಲಯನ್ಸ್ ವಿರುದ್ಧ ಇಬ್ಬರ ಶತಕದ ಅಬ್ಬರ",
+            "ಎಬಿಡಿ ಕೇವಲ 52 ಎಸೆತಗಳಲ್ಲಿ ಅಜೇಯ 129* ರನ್",
+            "ಕ್ರಿಕೆಟ್ ಲೋಕದ ಅತ್ಯಂತ ಪ್ರೀತಿಯ ಗೆಳೆತನ!",
         ],
     },
     {
@@ -139,45 +113,35 @@ SLIDES = [
         "bg": "#1c0a04",
         "rays": True,
         "confetti": False,
-        "use_image": True,
-        "image_fit": "contain",
-        "image_pos": "bottom-left",
-        "image_urls": [
-            "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQWt3ogtNPicdDPtTsbcHQlAqZ0Cf9lqbG5M-nsVCGOW3NCK3HHvgb-las&s=10",
-            "https://encrypted-tbn3.gstatic.com/images?q=tbn:ANd9GcRpQ9LJ97PGHpMwrXCKFZ7Av7SOGTCGol5XMuwXTYIkl4qzUv3kKS4lbxbWon0",
-        ],
-        "year": "CHAPTER 5 • CHASE MASTER",
-        "headline": "ಒತ್ತಡದಲ್ಲೂ ಅಬ್ಬರಿಸುವ ಕಿಂಗ್",
-        "big_stat": "9",
-        "stat_label": "IPL ಶತಕಗಳು • 68 ಅರ್ಧಶತಕಗಳು",
+        "image_queries": ["AB de Villiers century", "AB de Villiers celebration", "AB de Villiers 2015"],
+        "must_match": ["de villiers", "villiers"],
+        "year": "CHAPTER 5 • SIGNATURE KNOCK",
+        "headline": "ಅಜೇಯ 133* ರನ್‌ಗಳ ಸಿಡಿಲು",
+        "big_stat": "133*",
+        "stat_label": "ಕೇವಲ 59 ಎಸೆತಗಳಲ್ಲಿ ಮುಂಬೈ ವಿರುದ್ಧ ಅಬ್ಬರ",
         "details": [
-            "2023, 2024, 2025, 2026 - ಸತತ 4 ಸೀಸನ್ 600+ ರನ್",
-            "2024 ರಲ್ಲಿ 741 ರನ್‌ಗಳೊಂದಿಗೆ 2ನೇ Orange Cap",
-            "ಚೇಸಿಂಗ್ ಅಂದ್ರೆ ವಿರಾಟ್ ಕೊಹ್ಲಿ, ವಿರಾಟ್ ಅಂದ್ರೆ ಭರವಸೆ!",
+            "2015 ರಲ್ಲಿ ವಾಂಖೆಡೆ ಸ್ಟೇಡಿಯಂನಲ್ಲಿ 19 ಬೌಂಡರಿ & 4 ಸಿಕ್ಸರ್",
+            "2016 ಕ್ವಾಲಿಫೈಯರ್-1 ರಲ್ಲಿ 79* ರನ್ ಗಳಿಸಿ ಫೈನಲ್‌ಗೆ ಎಂಟ್ರಿ",
+            "ಸೋಲುವ ಪಂದ್ಯಗಳನ್ನೂ ಏಕಾಂಗಿಯಾಗಿ ಗೆಲ್ಲಿಸಿದ ವೀರ!",
         ],
     },
     {
         "type": "item",
         "num": 6,
         "duration": 25.0,
-        "bg": "#1a040c",
+        "bg": "#0a1026",
         "rays": False,
         "confetti": False,
-        "use_image": True,
-        "image_fit": "contain",
-        "image_pos": "bottom-center",
-        "image_urls": [
-            "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTaKZhLX3wUT-QSs2hgi6Z1KgJxUb4mvxXZn8M1synWCqGI1ILSI4-qtG0&s=10",
-            "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQS0dlW67Le3Pai882asp3yd_bDEXWwRV_U64bjkbYd3UK9kIP86c3PcMA&s=10",
-        ],
-        "year": "CHAPTER 6 • THE CRAZE",
-        "headline": "ಒಬ್ಬ player, ಲಕ್ಷ fans!",
-        "big_stat": "125+ dB",
-        "stat_label": "ಚಿನ್ನಸ್ವಾಮಿಯಲ್ಲಿ ಮುಗಿಲು ಮುಟ್ಟುವ 'ಕೊಹ್ಲಿ... ಕೊಹ್ಲಿ...'",
+        "image_queries": ["AB de Villiers fielding", "AB de Villiers wicketkeeper", "AB de Villiers catch"],
+        "must_match": ["de villiers", "villiers"],
+        "year": "CHAPTER 6 • SUPERMAN",
+        "headline": "ಗಾಳಿಯಲ್ಲಿ ಹಾರುವ ಸೂಪರ್‌ಮ್ಯಾನ್",
+        "big_stat": "118",
+        "stat_label": "IPL ಕ್ಯಾಚ್‌ಗಳು • ಅಸಾಧ್ಯ ಫೀಲ್ಡಿಂಗ್",
         "details": [
-            "ಬ್ಯಾಟ್ ಹಿಡಿದು ಮೈದಾನಕ್ಕೆ ಕಾಲಿಟ್ಟರೆ ಸಾಕು ಸ್ಟೇಡಿಯಂ ನಡುಗುತ್ತೆ",
-            "ಭಾರತದ ಯಾವ ಮೂಲೆಗೆ ಹೋದರೂ RCB ಜೆರ್ಸಿಗಳ ಅಲೆ",
-            "ಕೋಟ್ಯಂತರ ಅಭಿಮಾನಿಗಳ ಎಮೋಷನ್ ವಿರಾಟ್ ಕೊಹ್ಲಿ!",
+            "2018 ರಲ್ಲಿ ಬೌಂಡರಿ ಲೈನ್ ಬಳಿ ಹಿಡಿದ ಆ 'ಸ್ಪೈಡರ್-ಮ್ಯಾನ್' ಕ್ಯಾಚ್",
+            "ಬ್ಯಾಟಿಂಗ್, ಕೀಪಿಂಗ್, ಫೀಲ್ಡಿಂಗ್ - ಎಲ್ಲದರಲ್ಲೂ ನಂಬರ್ 1",
+            "ಕ್ರಿಕೆಟ್ ಮೈದಾನದ ನಿಜವಾದ ಸೂಪರ್ ಹೀರೋ!",
         ],
     },
     {
@@ -188,21 +152,16 @@ SLIDES = [
         "rays": True,
         "confetti": True,
         "trophy": True,
-        "use_image": True,
-        "image_fit": "contain",
-        "image_pos": "top-left",
-        "image_urls": [
-            "https://images.mykhel.com/kn/img/2025/06/rcbprizedp-1748986782.jpg",
-            "https://sgttimes.com/wp-content/uploads/2025/06/GsiuE5BasAMz67J.jpeg",
-        ],
-        "year": "CHAPTER 7 • CHAMPIONS",
-        "headline": "ಕನಸು ನನಸಾದ ಕ್ಷಣ!",
-        "big_stat": "2X",
-        "stat_label": "2025 & 2026 IPL ಚಾಂಪಿಯನ್!",
+        "image_queries": ["M. Chinnaswamy Stadium", "Chinnaswamy Stadium Bangalore", "AB de Villiers"],
+        "must_match": ["chinnaswamy", "de villiers", "villiers"],
+        "year": "CHAPTER 7 • HALL OF FAME",
+        "headline": "ಶಾಶ್ವತ ನೆನಪು • Hall of Fame",
+        "big_stat": "#17",
+        "stat_label": "RCB ಹಾಲ್ ಆಫ್ ಫೇಮ್ ಗೌರವ!",
         "details": [
-            "18 ವರ್ಷಗಳ ಕಾಯುವಿಕೆಗೆ ಸಿಕ್ಕ ಐತಿಹಾಸಿಕ ಗೆಲುವು",
-            "2026 ಫೈನಲ್‌ನಲ್ಲಿ 75* (42) ಅಜೇಯ ಮ್ಯಾಚ್-ವಿನ್ನಿಂಗ್ ಆಟ",
-            "ಸತತ ಎರಡು ಟ್ರೋಫಿ ಗೆದ್ದಾಗ ಸಂಭ್ರಮಿಸಿದ ಲಕ್ಷಾಂತರ ಫ್ಯಾನ್ಸ್!",
+            "ಕನ್ನಡಿಗರ ಪ್ರೀತಿಗೆ ಕನ್ನಡದಲ್ಲೇ ಧನ್ಯವಾದ ಹೇಳಿದ ಎಬಿಡಿ",
+            "ನಿವೃತ್ತಿಯ ನಂತರವೂ ಕಡಿಮೆಯಾಗದ 'ಎಬಿಡಿ... ಎಬಿಡಿ...' ಘೋಷಣೆ",
+            "RCB ಇತಿಹಾಸದ ಅಜರಾಮರ ದಂತಕಥೆ!",
         ],
     },
     {
@@ -211,90 +170,93 @@ SLIDES = [
         "bg": "#1a0404",
         "rays": True,
         "confetti": True,
-        "use_image": True,
-        "image_fit": "contain",
-        "image_pos": "bottom-right",
-        "image_urls": [
-            "https://encrypted-tbn1.gstatic.com/images?q=tbn:ANd9GcQY2RjeSpec0NJyq4Xlnsw8A9kTCtfHXIu41qDUbR3DCQofRs804fc_cNUmF5M",
-            "https://wallpapers.ipl.com/files/preview/961x1666/465891783558677wvr1pbal0qh7vmrfe120jgvnaoxpnzk8uynrqkm7oxusz5lcfwtncpj9aukbnjc0sbl8pwphmrr1gea8dkqsm3pjzqemjhftgvbw.jpg",
-        ],
-        "question": "Episode 02 ಯಾವ RCB ಆಟಗಾರನ ಮೇಲೆ ಬೇಕು?",
+        "image_queries": ["AB de Villiers", "M. Chinnaswamy Stadium"],
+        "must_match": ["de villiers", "villiers", "chinnaswamy"],
+        "question": "Episode 03 'Universe Boss' Chris Gayle ಬೇಕಾ?",
         "cta": "Comment ಮಾಡಿ • Like ಮಾಡಿ • Share ಮಾಡಿ",
-        "chant": "ಒಬ್ಬ player, ಲಕ್ಷ fans! KING KOHLI 👑",
+        "chant": "ಒಬ್ಬ player, ಲಕ್ಷ fans! MR. 360 ABD 👽❤️",
     },
 ]
 
-HEADERS = {
-    "User-Agent": (
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) "
-        "Chrome/124.0.0.0 Safari/537.36"
-    ),
-    "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
-}
+SKIP_KEYWORDS = (
+    "logo", "flag", "icon", "diagram", "map", "chart", "signature",
+    "emblem", "coat_of_arms", "banner", "poster", "svg", "graph", "jersey"
+)
+USED_HASHES = set()
+ABD_POOL = []
+SSL_CTX = ssl.create_default_context(cafile=certifi.where())
 
 
-def _detect_mime(raw: bytes, content_type: str = "") -> str:
-    ct = content_type.split(";")[0].strip().lower()
-    if ct in ("image/jpeg", "image/jpg"):
-        return "image/jpeg"
-    if ct in ("image/png", "image/webp", "image/gif"):
-        return ct
-    if raw.startswith(b"\xff\xd8\xff"):
-        return "image/jpeg"
-    if raw.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "image/png"
-    if raw.startswith(b"RIFF") and raw[8:12] == b"WEBP":
-        return "image/webp"
-    if raw.startswith((b"GIF87a", b"GIF89a")):
-        return "image/gif"
-    return "image/jpeg"
+def is_suitable_photo(title: str, must_match: list) -> bool:
+    low = title.lower()
+    if any(k in low for k in SKIP_KEYWORDS):
+        return False
+    return any(term in low for term in must_match)
 
 
-def _bytes_to_data_uri(raw: bytes, mime: str) -> str:
+def download_image_as_data_uri(img_url: str, mime: str, headers: dict, allow_duplicate: bool = False) -> str:
+    img_req = urllib.request.Request(img_url, headers=headers)
+    with urllib.request.urlopen(img_req, timeout=15, context=SSL_CTX) as img_resp:
+        raw = img_resp.read()
+    if len(raw) < 10000:
+        return ""
+    digest = hashlib.md5(raw).hexdigest()
+    if not allow_duplicate and digest in USED_HASHES:
+        return ""
+    USED_HASHES.add(digest)
     b64 = base64.b64encode(raw).decode("ascii")
     return f"data:{mime};base64,{b64}"
 
 
-def load_slide_image_data_uri(image_urls: list[str]) -> str:
-    """Downloads the first working URL from the slide's image_urls list, with caching."""
-    if not image_urls:
-        return ""
+def fetch_topic_photos(queries: list, must_match: list, max_photos: int = 3) -> list:
+    """Fetches strictly verified AB de Villiers / Chinnaswamy photos from Wikimedia Commons."""
+    headers = {"User-Agent": "RCBReelsGenerator/2.5 (contact: local-script)"}
+    collected = []
 
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    for query in queries:
+        if len(collected) >= max_photos:
+            break
 
-    for url in image_urls:
-        if not url or not url.strip():
-            continue
-        url = url.strip()
-        key = hashlib.md5(url.encode("utf-8")).hexdigest()
-        cached_bin = CACHE_DIR / f"{key}.bin"
-        cached_mime = CACHE_DIR / f"{key}.mime"
-
-        if cached_bin.exists() and cached_bin.stat().st_size > 1_000:
-            mime = cached_mime.read_text(encoding="utf-8").strip() if cached_mime.exists() else "image/jpeg"
-            print(f"Using cached image for URL: {url[:70]}...")
-            return _bytes_to_data_uri(cached_bin.read_bytes(), mime)
-
+        search_url = (
+            "https://commons.wikimedia.org/w/api.php?action=query&generator=search"
+            f"&gsrsearch={urllib.parse.quote(query)}&gsrnamespace=6&gsrlimit=20"
+            "&prop=imageinfo&iiprop=url|mime|size&iiurlwidth=800&format=json"
+        )
         try:
-            req = urllib.request.Request(url, headers=HEADERS)
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                raw = resp.read()
-                ct = resp.headers.get("Content-Type", "")
+            req = urllib.request.Request(search_url, headers=headers)
+            with urllib.request.urlopen(req, timeout=12, context=SSL_CTX) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
 
-            if len(raw) < 1_000:
-                print(f"Skipping small/empty response from: {url[:70]}...")
-                continue
-
-            mime = _detect_mime(raw, ct)
-            cached_bin.write_bytes(raw)
-            cached_mime.write_text(mime, encoding="utf-8")
-            print(f"Downloaded image ({len(raw)//1024} KB) from: {url[:70]}...")
-            return _bytes_to_data_uri(raw, mime)
+            pages = data.get("query", {}).get("pages", {})
+            for page in pages.values():
+                if len(collected) >= max_photos:
+                    break
+                title = page.get("title", "")
+                if not is_suitable_photo(title, must_match):
+                    continue
+                info = page.get("imageinfo", [{}])[0]
+                mime = info.get("mime", "")
+                width = info.get("width", 0)
+                height = info.get("height", 0)
+                img_url = info.get("thumburl") or info.get("url")
+                if img_url and mime in ("image/jpeg", "image/png", "image/webp") and width >= 400 and height >= 280:
+                    uri = download_image_as_data_uri(img_url, mime, headers, allow_duplicate=False)
+                    if uri:
+                        collected.append(uri)
+                        ABD_POOL.append(uri)
+                        print(f"  [+] Suitable photo for '{query}': {title}")
         except Exception as e:
-            print(f"Failed URL ({url[:70]}...): {e}")
+            print(f"  [!] Commons search error for '{query}': {e}")
 
-    return ""
+    # Fill remaining slots ONLY from verified AB de Villiers photos already fetched
+    while len(collected) < min(2, max_photos) and ABD_POOL:
+        candidate = ABD_POOL[len(collected) % len(ABD_POOL)]
+        if candidate not in collected:
+            collected.append(candidate)
+        else:
+            break
+
+    return collected
 
 
 HTML_TEMPLATE = """<!DOCTYPE html>
@@ -310,75 +272,71 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   }
   .bg-photo {
     position: absolute; inset: 0; width: 720px; height: 1280px;
-    object-fit: cover; z-index: 0; opacity: 0.22;
-    filter: blur(4px) contrast(1.1) saturate(1.15);
+    object-fit: cover; z-index: 0; opacity: 0.34;
+    filter: contrast(1.15) saturate(1.25);
+    transition: opacity 0.4s ease;
   }
   canvas { position: absolute; inset: 0; width: 720px; height: 1280px; z-index: 1; }
   .ui {
     position: relative; z-index: 2; width: 100%; height: 100%;
-    display: flex; flex-direction: column; padding: 44px 36px;
+    display: flex; flex-direction: column; align-items: center; padding: 46px 38px;
+    text-align: center;
   }
-  .placed-box {
-    width: 340px; height: 240px;
-    border-radius: 22px;
+  .avatar-ring {
+    width: 260px; height: 260px; border-radius: 50%;
+    border: 5px solid #ffca3a;
+    box-shadow: 0 0 38px rgba(255, 202, 58, 0.7);
+    overflow: hidden; margin: 12px 0 22px; background: #220606;
+  }
+  .avatar-ring img { width: 100%; height: 100%; object-fit: cover; object-position: top center; }
+  .photo-card {
+    width: 610px; height: 310px; border-radius: 26px;
     border: 3px solid rgba(255, 202, 58, 0.85);
-    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.65);
-    background: rgba(10, 10, 14, 0.78);
-    overflow: hidden;
-    display: flex; align-items: center; justify-content: center;
-    margin: 10px 0 14px;
-    flex-shrink: 0;
+    box-shadow: 0 16px 40px rgba(0,0,0,0.72);
+    overflow: hidden; margin: 14px 0 20px; background: #180606;
+    position: relative;
   }
-  .placed-box img {
-    width: 100%; height: 100%;
-    transition: none;
+  .photo-card img { width: 100%; height: 100%; object-fit: cover; object-position: top center; }
+  .photo-dots {
+    position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 8px; background: rgba(0,0,0,0.55); padding: 5px 12px; border-radius: 20px;
   }
-  .pos-top-left      { align-self: flex-start; text-align: left; }
-  .pos-top-right     { align-self: flex-end;   text-align: right; }
-  .pos-center        { align-self: center;     text-align: center; width: 520px; height: 260px; }
-  .pos-bottom-left   { align-self: flex-start; text-align: left;   order: 20; margin-top: 14px; }
-  .pos-bottom-right  { align-self: flex-end;   text-align: right;  order: 20; margin-top: 14px; }
-  .pos-bottom-center { align-self: center;     text-align: center; order: 20; margin-top: 14px; width: 520px; height: 240px; }
-
-  .text-left   { align-items: flex-start; text-align: left; }
-  .text-right  { align-items: flex-end;   text-align: right; }
-  .text-center { align-items: center;     text-align: center; }
-
+  .photo-dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,0.4); }
+  .photo-dot.active { background: #ffca3a; transform: scale(1.25); }
   .gold { color: #ffca3a; text-shadow: 0 0 28px rgba(255, 190, 40, 0.65); }
-  .pills { display: flex; gap: 12px; margin-bottom: 16px; justify-content: center; width: 100%; }
+  .pills { display: flex; gap: 14px; margin-bottom: 18px; }
   .pill {
-    width: 40px; height: 40px; border-radius: 50%;
+    width: 42px; height: 42px; border-radius: 50%;
     border: 2px solid rgba(255,255,255,0.35);
     display: flex; align-items: center; justify-content: center;
-    font-size: 17px; font-weight: 700; color: rgba(255,255,255,0.5);
-    background: rgba(0,0,0,0.45);
+    font-size: 18px; font-weight: 700; color: rgba(255,255,255,0.5);
+    background: rgba(0,0,0,0.4);
   }
   .pill.done { background: #c92a2a; border-color: #ff6b6b; color: #fff; }
-  .pill.active { background: #ffca3a; border-color: #ffe066; color: #111; transform: scale(1.12); }
+  .pill.active { background: #ffca3a; border-color: #ffe066; color: #111; transform: scale(1.15); }
   .year-pill {
-    border: 2px solid #ffca3a; border-radius: 40px; padding: 6px 28px;
-    font-size: 24px; font-weight: 700; color: #ffca3a;
-    background: rgba(0,0,0,0.55); margin-bottom: 12px; display: inline-block;
+    border: 2px solid #ffca3a; border-radius: 40px; padding: 8px 34px;
+    font-size: 25px; font-weight: 700; color: #ffca3a;
+    background: rgba(0,0,0,0.55); margin-bottom: 14px;
   }
-  .headline { font-size: 40px; font-weight: 800; margin-bottom: 10px; text-shadow: 0 4px 16px #000; }
-  .big-stat { font-size: 112px; font-weight: 900; line-height: 1; margin: 6px 0 10px; }
-  .stat-label { font-size: 29px; font-weight: 700; margin-bottom: 14px; text-shadow: 0 3px 12px #000; }
+  .headline { font-size: 42px; font-weight: 800; margin-bottom: 8px; text-shadow: 0 4px 16px #000; }
+  .big-stat { font-size: 124px; font-weight: 900; line-height: 1; margin: 4px 0 12px; }
+  .stat-label { font-size: 30px; font-weight: 700; margin-bottom: 16px; text-shadow: 0 3px 12px #000; }
   .detail {
-    font-size: 24px; color: #f8f9fa; margin: 5px 0; line-height: 1.35;
-    background: rgba(0,0,0,0.5); padding: 6px 18px; border-radius: 14px;
-    max-width: 100%;
+    font-size: 25px; color: #f8f9fa; margin: 5px 0; line-height: 1.35;
+    background: rgba(0,0,0,0.5); padding: 6px 20px; border-radius: 14px;
   }
-  .intro-rcb { font-size: 120px; font-weight: 900; letter-spacing: 6px; line-height: 1; }
-  .intro-top { font-size: 62px; font-weight: 900; margin: 8px 0 18px; letter-spacing: 3px; }
-  .intro-sub { font-size: 42px; font-weight: 800; margin-bottom: 32px; }
+  .intro-rcb { font-size: 130px; font-weight: 900; letter-spacing: 6px; line-height: 1; }
+  .intro-top { font-size: 68px; font-weight: 900; margin: 10px 0 22px; letter-spacing: 3px; }
+  .intro-sub { font-size: 46px; font-weight: 800; margin-bottom: 45px; }
   .intro-badge {
-    border: 2px solid #ffca3a; border-radius: 50px; padding: 14px 28px;
-    font-size: 24px; color: #ffe066; background: rgba(0,0,0,0.6); display: inline-block;
+    border: 2px solid #ffca3a; border-radius: 50px; padding: 16px 30px;
+    font-size: 25px; color: #ffe066; background: rgba(0,0,0,0.6);
   }
   .bubble {
     background: #f8f0e3; color: #3b2f2f; border-radius: 45px;
-    padding: 18px 70px; font-size: 46px; font-weight: 900; margin: 22px 0;
-    box-shadow: 0 12px 35px rgba(0,0,0,0.5); display: inline-block;
+    padding: 22px 80px; font-size: 50px; font-weight: 900; margin: 32px 0;
+    box-shadow: 0 12px 35px rgba(0,0,0,0.5);
   }
   .progress-bar {
     position: absolute; bottom: 0; left: 0; height: 10px;
@@ -410,21 +368,6 @@ const particles = Array.from({length: 70}, (_, i) => ({
   color: ['#ffca3a', '#ff4d4d', '#ffffff', '#ffa94d'][i % 4]
 }));
 
-function getPosClass(pos) {
-  const allowed = [
-    'top-left', 'top-right', 'center',
-    'bottom-left', 'bottom-right', 'bottom-center'
-  ];
-  return 'pos-' + (allowed.includes(pos) ? pos : 'center');
-}
-
-function getTextAlignClass(pos) {
-  if (!pos) return 'text-center';
-  if (pos.endsWith('left')) return 'text-left';
-  if (pos.endsWith('right')) return 'text-right';
-  return 'text-center';
-}
-
 window.renderAtTime = function(t) {
   let elapsed = 0, slide = SLIDES[SLIDES.length - 1], localT = 0;
   for (const s of SLIDES) {
@@ -434,23 +377,33 @@ window.renderAtTime = function(t) {
     elapsed += s.duration;
   }
 
-  const zoom = 1.0 + (localT / slide.duration) * 0.08;
-  const hasPhoto = Boolean(slide.use_image && slide.image_data);
-  const fitMode = slide.image_fit === 'cover' ? 'cover' : 'contain';
-  const posName = slide.image_pos || 'center';
-  const posClass = getPosClass(posName);
-  const alignClass = getTextAlignClass(posName);
+  const photos = slide.images || [];
+  let activeImg = '';
+  let photoIdx = 0;
+  let subProgress = localT / slide.duration;
+  if (photos.length > 0) {
+    const slotDur = slide.duration / photos.length;
+    photoIdx = Math.min(photos.length - 1, Math.floor(localT / slotDur));
+    activeImg = photos[photoIdx];
+    subProgress = (localT - photoIdx * slotDur) / slotDur;
+  }
 
-  if (hasPhoto) {
+  const zoom = 1.0 + subProgress * 0.14;
+  const panX = (photoIdx % 2 === 0 ? 1 : -1) * (subProgress - 0.5) * 18;
+
+  if (activeImg) {
     bgPhoto.style.display = 'block';
-    bgPhoto.src = slide.image_data;
-    bgPhoto.style.transform = `scale(${zoom.toFixed(4)})`;
+    if (bgPhoto.getAttribute('data-idx') !== `${slide.year}_${photoIdx}`) {
+      bgPhoto.src = activeImg;
+      bgPhoto.setAttribute('data-idx', `${slide.year}_${photoIdx}`);
+    }
+    bgPhoto.style.transform = `scale(${zoom.toFixed(4)}) translateX(${panX.toFixed(1)}px)`;
   } else {
     bgPhoto.style.display = 'none';
   }
 
   ctx.clearRect(0, 0, 720, 1280);
-  ctx.fillStyle = hasPhoto ? slide.bg + 'cc' : slide.bg;
+  ctx.fillStyle = activeImg ? slide.bg + 'bf' : slide.bg;
   ctx.fillRect(0, 0, 720, 1280);
 
   if (slide.rays) {
@@ -483,17 +436,14 @@ window.renderAtTime = function(t) {
   pbar.style.width = `${Math.min(100, (t / TOTAL_DURATION) * 100)}%`;
 
   const fade = (start, dur = 0.45) => Math.min(1, Math.max(0, (localT - start) / dur));
-  const pop = (start) => 0.85 + 0.15 * fade(start, 0.35);
-
-  const imgBoxHtml = hasPhoto
-    ? `<div class="placed-box ${posClass}" style="opacity:${fade(0.35)}; transform:scale(${pop(0.35)})"><img src="${slide.image_data}" style="object-fit:${fitMode}; transform:scale(${zoom.toFixed(3)})"/></div>`
-    : '';
-
-  ui.className = `ui ${alignClass}`;
+  const pop = (start) => 0.78 + 0.22 * fade(start, 0.35);
 
   if (slide.type === 'intro') {
+    const avatarHtml = activeImg
+      ? `<div class="avatar-ring" style="opacity:${fade(0.1)}; transform:scale(${pop(0.1)})"><img src="${activeImg}" style="transform:scale(${zoom.toFixed(3)})"/></div>`
+      : `<div style="height:140px"></div>`;
     ui.innerHTML = `
-      ${imgBoxHtml}
+      ${avatarHtml}
       <div class="intro-rcb gold" style="opacity:${fade(0.25)}; transform:scale(${pop(0.25)})">${slide.title_top}</div>
       <div class="intro-top" style="opacity:${fade(0.65)}">${slide.title_main}</div>
       <div class="intro-sub" style="opacity:${fade(1.2)}">${slide.subtitle}</div>
@@ -501,30 +451,41 @@ window.renderAtTime = function(t) {
     `;
   } else if (slide.type === 'item') {
     const pillsHtml = [1,2,3,4,5,6,7].map(n => {
-      const cls = n > slide.num ? 'done' : (n === slide.num ? 'active' : '');
+      const cls = n < slide.num ? 'done' : (n === slide.num ? 'active' : '');
       return `<div class="pill ${cls}">${n}</div>`;
     }).join('');
 
+    const dotsHtml = photos.length > 1
+      ? `<div class="photo-dots">${photos.map((_, idx) => `<div class="photo-dot ${idx === photoIdx ? 'active' : ''}"></div>`).join('')}</div>`
+      : '';
+
+    const photoCardHtml = activeImg
+      ? `<div class="photo-card" style="opacity:${fade(0.45)}"><img src="${activeImg}" style="transform:scale(${zoom.toFixed(3)}) translateX(${panX.toFixed(1)}px)"/>${dotsHtml}</div>`
+      : '';
+
     const detailsHtml = slide.details.map((d, i) =>
-      `<div class="detail" style="opacity:${fade(2.4 + i * 0.35)}">${d}</div>`
+      `<div class="detail" style="opacity:${fade(2.2 + i * 0.35)}">${d}</div>`
     ).join('');
 
     ui.innerHTML = `
       <div class="pills">${pillsHtml}</div>
       <div class="year-pill" style="opacity:${fade(0.2)}">${slide.year}</div>
       <div class="headline" style="opacity:${fade(0.4)}">${slide.headline}</div>
-      ${imgBoxHtml}
-      <div class="big-stat gold" style="opacity:${fade(1.2)}; transform:scale(${pop(1.2)})">${slide.big_stat}</div>
-      <div class="stat-label" style="opacity:${fade(1.7)}">${slide.stat_label}</div>
+      ${photoCardHtml}
+      <div class="big-stat gold" style="opacity:${fade(1.1)}; transform:scale(${pop(1.1)})">${slide.big_stat}</div>
+      <div class="stat-label" style="opacity:${fade(1.6)}">${slide.stat_label}</div>
       ${detailsHtml}
     `;
   } else if (slide.type === 'outro') {
+    const avatarHtml = activeImg
+      ? `<div class="avatar-ring" style="opacity:${fade(0.1)}"><img src="${activeImg}"/></div>`
+      : `<div style="height:120px"></div>`;
     ui.innerHTML = `
-      ${imgBoxHtml}
-      <div class="headline" style="font-size:42px; opacity:${fade(0.3)}">${slide.question}</div>
+      ${avatarHtml}
+      <div class="headline" style="font-size:44px; opacity:${fade(0.3)}">${slide.question}</div>
       <div class="bubble" style="opacity:${fade(0.8)}; transform:scale(${pop(0.8)})">• • •</div>
-      <div class="detail" style="font-size:28px; margin-bottom:28px; opacity:${fade(1.4)}">${slide.cta}</div>
-      <div class="headline gold" style="font-size:44px; opacity:${fade(2.0)}">${slide.chant}</div>
+      <div class="detail" style="font-size:30px; margin-bottom:45px; opacity:${fade(1.4)}">${slide.cta}</div>
+      <div class="headline gold" style="font-size:46px; opacity:${fade(2.0)}">${slide.chant}</div>
     `;
   }
 };
@@ -535,19 +496,21 @@ window.renderAtTime = function(t) {
 
 
 def build_video():
-    print("Loading slide images strictly from each slide's image_urls...")
-    for s in SLIDES:
-        if s.get("use_image", True):
-            s["image_data"] = load_slide_image_data_uri(s.get("image_urls", []))
-        else:
-            s["image_data"] = ""
+    print("Fetching strictly verified AB de Villiers & Chinnaswamy photos...")
+    for idx, s in enumerate(SLIDES):
+        queries = s.get("image_queries", [])
+        must_match = s.get("must_match", ["de villiers", "villiers"])
+        print(f"Slide {idx + 1}/{len(SLIDES)}: searching {queries}")
+        s["images"] = fetch_topic_photos(queries, must_match=must_match, max_photos=3)
+        print(f"  -> Loaded {len(s['images'])} suitable photos for slide {idx + 1}")
 
     total_duration = sum(s["duration"] for s in SLIDES)
     total_frames = int(total_duration * FPS)
     html_content = HTML_TEMPLATE.replace("__SLIDES_JSON__", json.dumps(SLIDES, ensure_ascii=False))
 
-    html_path = Path("temp_reel.html").resolve()
-    html_path.write_text(html_content, encoding="utf-8")
+    html_path = os.path.abspath("temp_reel.html")
+    with open(html_path, "w", encoding="utf-8") as f:
+        f.write(html_content)
 
     ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
     ffmpeg_cmd = [
@@ -565,30 +528,26 @@ def build_video():
     print(f"Rendering {total_frames} frames ({total_duration}s @ {FPS}fps)...")
     proc = subprocess.Popen(ffmpeg_cmd, stdin=subprocess.PIPE)
 
-    try:
-        with sync_playwright() as p:
-            browser = p.chromium.launch()
-            page = browser.new_page(viewport={"width": WIDTH, "height": HEIGHT})
-            page.goto(html_path.as_uri())
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page(viewport={"width": WIDTH, "height": HEIGHT})
+        page.goto(f"file:///{html_path}")
 
-            for frame in range(total_frames):
-                t = frame / FPS
-                page.evaluate(f"window.renderAtTime({t:.4f})")
-                png_bytes = page.screenshot(type="png")
-                proc.stdin.write(png_bytes)
+        for frame in range(total_frames):
+            t = frame / FPS
+            page.evaluate(f"window.renderAtTime({t:.4f})")
+            png_bytes = page.screenshot(type="png")
+            proc.stdin.write(png_bytes)
 
-                if frame % (FPS * 5) == 0:
-                    print(f"Progress: {t:.0f}s / {total_duration:.0f}s")
+            if frame % (FPS * 5) == 0:
+                print(f"Progress: {t:.0f}s / {total_duration:.0f}s")
 
-            browser.close()
-    finally:
-        if proc.stdin:
-            proc.stdin.close()
-        proc.wait()
-        if html_path.exists():
-            html_path.unlink()
+        browser.close()
 
-    print(f"Done! Saved 3m30s video to: {OUTPUT_VIDEO}")
+    proc.stdin.close()
+    proc.wait()
+    os.remove(html_path)
+    print(f"Done! Saved 3m30s Episode 02 video to: {OUTPUT_VIDEO}")
 
 
 if __name__ == "__main__":
