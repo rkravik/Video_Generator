@@ -1,187 +1,204 @@
-# make_my_video.py - FULL UPDATED FINAL
-# pip install pillow gtts pydub
-
+import os
+import shutil
+import subprocess
+import wave
+from dataclasses import dataclass
+from typing import Callable, List
+import numpy as np
 from PIL import Image, ImageDraw, ImageFont
-import os, urllib.request, shutil, subprocess
 
-W, H = 1080, 1350
-OUT = "my_frames"
-LONG = "long_frames"
-os.makedirs(OUT, exist_ok=True)
-os.makedirs(LONG, exist_ok=True)
+WIDTH, HEIGHT, FPS = 1080, 1920, 24
+SAMPLE_RATE = 24000
 
-FONT_BIG = "NotoSansKannada-Bold.ttf"
-FONT_SMALL = "NotoSansKannada-Regular.ttf"
 
-def ensure_fonts():
-    urls = {
-        FONT_BIG: "https://github.com/googlefonts/noto-fonts/raw/main/hinted/ttf/NotoSansKannada/NotoSansKannada-Bold.ttf",
-        FONT_SMALL: "https://github.com/googlefonts/noto-fonts/raw/main/hinted/ttf/NotoSansKannada/NotoSansKannada-Regular.ttf"
-    }
-    for name, url in urls.items():
-        if not os.path.exists(name):
-            print(f"Downloading {name}...")
-            urllib.request.urlretrieve(url, name)
-            print(f"Saved {name}")
+@dataclass
+class Beat:
+    start_s: float
+    end_s: float
+    caption: str
+    zoom_start: float
+    zoom_end: float
+    whip: bool
+    sfx_freq: float
+    draw_fn: Callable[[Image.Draw, float, float], None]
 
-ensure_fonts()
 
-def get_font(size, bold=True):
-    path = FONT_BIG if bold else FONT_SMALL
-    try:
-        return ImageFont.truetype(path, size)
-    except Exception as e:
-        print("Font fallback:", e)
-        return ImageFont.load_default()
+def check_local_tools() -> None:
+    missing = [t for t in ("ffmpeg",) if shutil.which(t) is None]
+    if missing:
+        raise RuntimeError(f"Missing required system tools: {', '.join(missing)}")
 
-def torn_paper(d, text, y=1000):
-    d.rounded_rectangle([40, y, W-40, y+230], radius=8, fill=(246,238,221))
-    if "|" in text:
-        a,b = text.split("|")
-        d.text((W//2, y+65), a, font=get_font(38), fill=(30,30,30), anchor="mm")
-        d.text((W//2, y+145), b, font=get_font(38), fill=(200,40,30), anchor="mm")
-    else:
-        d.text((W//2, y+115), text, font=get_font(38), fill=(30,30,30), anchor="mm")
 
-def draw_man(d, x, y, pose="sit"):
-    d.ellipse([x-35, y-110, x+35, y-40], fill=(255,205,160), outline=(60,40,30), width=3)
-    d.ellipse([x-12, y-85, x-4, y-77], fill=(0,0,0))
-    d.ellipse([x+8, y-85, x+16, y-77], fill=(0,0,0))
-    if pose == "sit":
-        d.rectangle([x-30, y-40, x+30, y+50], fill=(180,180,190))
-        d.rectangle([x-30, y+50, x+10, y+140], fill=(60,60,70))
-        d.rectangle([x+10, y+50, x+30, y+140], fill=(60,60,70))
-    elif pose == "lie":
-        d.rectangle([x-90, y-20, x+90, y+30], fill=(200,80,70))
+def find_kannada_font(size: int = 44):
+    candidates = [
+        "/usr/share/fonts/truetype/noto/NotoSansKannada-Bold.ttf",
+        "/usr/share/fonts/opentype/noto/NotoSansKannada-Bold.otf",
+        "C:\\Windows\\Fonts\\Nirmala.ttc",
+    ]
+    for path in candidates:
+        if os.path.exists(path):
+            return ImageFont.truetype(path, size=size)
+    return ImageFont.load_default()
 
-def bedroom(night=True, pose="sit", text=""):
-    bg = (35,40,90) if night else (255,180,90)
-    img = Image.new("RGB", (W,H), bg)
-    d = ImageDraw.Draw(img)
-    d.rectangle([580,110,990,570], fill=(20,30,70) if night else (255,220,130), outline=(170,110,50), width=10)
-    d.line([785,110,785,570], fill=(170,110,50), width=6)
-    d.line([580,340,990,340], fill=(170,110,50), width=6)
-    if night:
-        d.ellipse([860,160,940,240], fill=(255,255,220))
-    else:
-        d.ellipse([850,180,950,280], fill=(255,200,50))
-    d.rectangle([70,620,540,730], fill=(130,85,50))
-    d.rectangle([80,580,540,650], fill=(255,255,255))
-    d.rectangle([80,640,540,730], fill=(185,70,60))
-    d.rectangle([830,630,960,770], fill=(170,110,60))
-    d.polygon([(855,630),(935,630),(895,540)], fill=(255,230,120))
-    d.rectangle([120,180,260,280], fill=(255,255,255), outline=(200,60,60), width=4)
-    d.rectangle([110,320,240,420], fill=(255,255,255))
-    if pose == "sit":
-        draw_man(d, 300, 620, "sit")
-    else:
-        draw_man(d, 220, 600, "lie")
-        d.ellipse([185,555,225,595], fill=(255,205,160))
-    torn_paper(d, text)
-    return img
 
-def phone_scene(text):
-    img = Image.new("RGB", (W,H), (245,235,215))
-    d = ImageDraw.Draw(img)
-    for x in range(60,W,90):
-        for y in range(60,H,90):
-            d.ellipse([x-18,y-18,x+18,y+18], outline=(220,120,80), width=3)
-    d.rounded_rectangle([310,180,770,950], radius=45, fill=(15,35,50))
-    d.text((540,320), "7:42", font=get_font(90), fill="white", anchor="mm")
-    d.text((540,410), "3 missed calls", font=get_font(36,False), fill="white", anchor="mm")
-    d.rounded_rectangle([350,500,730,610], radius=20, fill=(40,50,80))
-    d.text((540,555), "ಅಮ್ಮ - ಎಲ್ಲಿದ್ದೀಯಾ?", font=get_font(36), fill="white", anchor="mm")
-    d.rounded_rectangle([350,640,730,750], radius=20, fill=(40,50,80))
-    d.text((540,695), "Office Team - Standup?", font=get_font(32), fill="white", anchor="mm")
-    torn_paper(d, text)
-    return img
+def scene_night_bed(d: ImageDraw.Draw, t: float, p: float) -> None:
+    d.rectangle([0, 0, WIDTH, HEIGHT], fill=(38, 44, 82))
+    d.rectangle([150, 1040, 930, 1380], fill=(116, 74, 46))
+    d.rectangle([190, 995, 250 + int(60 * p), 1085], fill=(232, 234, 242))
+    d.rectangle([190, 1110, 890, 1345], fill=(196, 82, 62))
+    d.ellipse([470, 925, 610, 1065], fill=(236, 196, 154))
 
-def wardrobe_scene(text, taken=False):
-    img = Image.new("RGB", (W,H), (210,190,170))
-    d = ImageDraw.Draw(img)
-    d.rectangle([240,180,840,920], fill=(110,130,150))
-    d.rectangle([280,220,800,420], fill=(50,60,80))
-    for i,col in enumerate([(80,120,200),(200,60,60),(230,180,60),(60,160,120)]):
-        d.rectangle([300+i*120,250,390+i*120,380], fill=col)
-    if not taken:
-        d.rectangle([380,480,700,660], fill=(255,250,230), outline=(180,140,80), width=4)
-        d.text((540,570), "ಹೊಸ ಶರ್ಟ್", font=get_font(36), fill=(200,40,30), anchor="mm")
-    torn_paper(d, text)
-    return img
 
-def chair_scene(text, empty=False):
-    img = Image.new("RGB", (W,H), (165,195,180))
-    d = ImageDraw.Draw(img)
-    d.ellipse([150,150,210,210], fill=(255,255,255), outline=(100,80,60), width=5)
-    d.rectangle([700,140,1020,480], fill=(255,220,160), outline=(80,80,80), width=5)
-    d.rectangle([380,380,420,750], fill=(140,90,50))
-    d.rectangle([380,540,620,580], fill=(140,90,50))
-    d.rectangle([380,740,620,780], fill=(140,90,50))
-    if not empty:
-        draw_man(d, 500, 540, "sit")
-        d.rectangle([620,620,700,700], fill=(255,255,255))
-    torn_paper(d, text)
-    return img
+def scene_phone_chat(d: ImageDraw.Draw, t: float, p: float) -> None:
+    d.rectangle([0, 0, WIDTH, HEIGHT], fill=(232, 218, 198))
+    d.rounded_rectangle([250, 250, 830, 1450], radius=54, fill=(32, 34, 42))
+    d.rounded_rectangle([282, 286, 798, 1414], radius=38, fill=(246, 247, 250))
+    d.rectangle([282, 286, 798, 420], fill=(38, 145, 115))
+    shift = int(40 * p)
+    d.rounded_rectangle([330, 470 - shift, 660, 550 - shift], radius=20, fill=(224, 229, 238))
+    d.rounded_rectangle([420, 590 - shift, 750, 670 - shift], radius=20, fill=(210, 244, 224))
 
-scenes = [
-    bedroom(True, "sit", "ಒಂದು ನಿಮಿಷ|ಯೋಚಿಸಿ ನೋಡು"),
-    bedroom(True, "lie", "ಇವತ್ತು ರಾತ್ರಿ|ಕಣ್ಣು ಮುಚ್ಚಿದ್ರೆ ಏನಾಗುತ್ತೆ?"),
-    bedroom(False, "sit", "ನಾಳೆ ಬೆಳಿಗ್ಗೆ|ಪ್ರಪಂಚ ನಿಲ್ಲುತ್ತಾ?"),
-    phone_scene("ನಿನ್ ಫೋನ್|ರಿಂಗ್ ಆಗ್ತಾನೆ ಇರುತ್ತೆ"),
-    phone_scene("ಮೆಸೇಜ್ ಮೇಲೆ|ಮೆಸೇಜ್ ಬರುತ್ತೆ"),
-    wardrobe_scene("ಸ್ಪೆಷಲ್ ಡೇಗೆ ಅಂತ|ಇಟ್ಟಿದ್ದ ಹೊಸ ಶರ್ಟ್..."),
-    wardrobe_scene("ಅದು ಹಾಗೆ|ಉಳಿದುಬಿಡುತ್ತೆ", taken=True),
-    chair_scene("ದಿನಾ ಕಾಫಿ ಕುಡಿತಿದ್ದ|ಆ ಕುರ್ಚಿ ಖಾಲಿ ಆಗುತ್ತೆ"),
-    chair_scene("ಮೊದಲು ಎಲ್ಲರೂ|ಅಳ್ತಾರೆ", empty=True),
-    chair_scene("ಒಂದು ತಿಂಗಳ ಮೇಲೆ|ಬೇರೆಯವರು ಅಲ್ಲಿ ನಗ್ತಾರೆ", empty=False),
-    bedroom(False, "sit", "ಇವತ್ತು ಬದುಕು...|ಇವತ್ತೇ ನಗು"),
-    wardrobe_scene("ಆ ಹೊಸ ಶರ್ಟ್...|ಇವತ್ತೇ ಹಾಕ್ಕೋ"),
-    chair_scene("ಯಾಕಂದ್ರೆ...|ನಾಳೆ ಯಾರು ನೋಡಿದ್ದಾರೆ?"),
+
+def scene_wardrobe_shirt(d: ImageDraw.Draw, t: float, p: float) -> None:
+    d.rectangle([0, 0, WIDTH, HEIGHT], fill=(214, 198, 174))
+    d.rectangle([200, 300, 880, 1440], fill=(125, 132, 140))
+    d.rectangle([245, 345, 835, 1385], fill=(75, 80, 88))
+    sway = int(12 * np.sin(2 * np.pi * 1.5 * p))
+    d.polygon(
+        [(430 + sway, 510), (540 + sway, 455), (650 + sway, 510), (630 + sway, 940), (450 + sway, 940)],
+        fill=(246, 232, 200),
+    )
+
+
+def scene_coffee_chair(d: ImageDraw.Draw, t: float, p: float) -> None:
+    d.rectangle([0, 0, WIDTH, HEIGHT], fill=(162, 182, 168))
+    d.rectangle([330, 800, 398, 1380], fill=(118, 74, 42))
+    d.rectangle([330, 1050, 700, 1108], fill=(138, 88, 50))
+    d.rectangle([632, 1108, 696, 1380], fill=(118, 74, 42))
+    d.rounded_rectangle([790, 895 - int(12 * p), 866, 960 - int(12 * p)], radius=10, fill=(244, 241, 234))
+
+
+def scene_city_world(d: ImageDraw.Draw, t: float, p: float) -> None:
+    d.rectangle([0, 0, WIDTH, HEIGHT], fill=(24, 34, 72))
+    d.rectangle([380, 260, 700, 1340], fill=(42, 58, 112))
+    d.rectangle([0, 1180, WIDTH, 1330], fill=(78, 86, 112))
+    x = int(120 + p * 680)
+    d.rounded_rectangle([x, 1125, x + 150, 1185], radius=16, fill=(245, 200, 70))
+
+
+def scene_boulder_push(d: ImageDraw.Draw, t: float, p: float) -> None:
+    d.rectangle([0, 0, WIDTH, HEIGHT], fill=(58, 44, 96))
+    d.ellipse([275, 310, 445, 410], fill=(248, 249, 250))
+    d.ellipse([335, 336, 385, 386], fill=(34, 37, 42))
+    d.ellipse([635, 310, 805, 410], fill=(248, 249, 250))
+    d.ellipse([695, 336, 745, 386], fill=(34, 37, 42))
+    d.polygon([(0, 1520), (WIDTH, 980), (WIDTH, HEIGHT), (0, HEIGHT)], fill=(122, 108, 138))
+    cx = 640 - int(p * 65)
+    cy = 1040 - int(p * 40)
+    d.ellipse([cx - 140, cy - 140, cx + 140, cy + 140], fill=(155, 162, 175))
+
+
+def scene_morning_outro(d: ImageDraw.Draw, t: float, p: float) -> None:
+    d.rectangle([0, 0, WIDTH, HEIGHT], fill=(246, 216, 140))
+    d.ellipse([472, 792, 608, 928], fill=(235, 196, 155))
+    d.arc([512, 845, 568, 895], start=15, end=165, fill=(45, 34, 27), width=6)
+    d.rectangle([430, 950, 650, 1140], fill=(246, 232, 200))
+
+
+BEATS: List[Beat] = [
+    Beat(0.0, 10.0, "ಒಂದು ಕ್ಷಣ ಯೋಚನೆ ಮಾಡು", 1.0, 1.25, False, 440.0, scene_night_bed),
+    Beat(10.0, 18.0, "ಹಳೆ ಚಾಟ್ ಆಗಿ ಉಳಿಯುತ್ತೆ", 1.05, 1.32, True, 660.0, scene_phone_chat),
+    Beat(18.0, 27.0, "ಹೊಸ ಶರ್ಟ್ ಬೀರಿನಲ್ಲಿ", 1.0, 1.28, True, 520.0, scene_wardrobe_shirt),
+    Beat(27.0, 38.0, "ಆ ಕುರ್ಚಿ ನೆನಪು", 1.08, 1.35, True, 490.0, scene_coffee_chair),
+    Beat(38.0, 45.0, "ಪ್ರಪಂಚ ನಿಲ್ಲಲ್ಲ", 1.0, 1.28, True, 390.0, scene_city_world),
+    Beat(45.0, 52.0, "ಜೀವನ ಹಾಳು ಮಾಡ್ಕೋಬೇಡ", 1.05, 1.32, True, 260.0, scene_boulder_push),
+    Beat(52.0, 59.633, "ಇವತ್ತು ಬದುಕು, ಕಳಿಸು", 1.0, 1.22, True, 784.0, scene_morning_outro),
 ]
 
-for i,img in enumerate(scenes):
-    img.save(f"{OUT}/frame_{i:03d}.png")
-    print(f"Saved frame {i}")
 
-print(f"Done {len(scenes)} frames in {OUT}")
+def synthesize_audio(duration_s: float, wav_out: str) -> None:
+    n = int(round(duration_s * SAMPLE_RATE))
+    t = np.linspace(0, duration_s, n, endpoint=False)
+    # Modulated vocal-like cadence + soft pad + timed beat SFX
+    cadence = 0.55 + 0.45 * np.sin(2 * np.pi * 0.42 * t)
+    f0 = 132.0 + 24.0 * np.sin(2 * np.pi * 1.15 * t) + 10.0 * np.cos(2 * np.pi * 2.6 * t)
+    phase = 2 * np.pi * np.cumsum(f0) / SAMPLE_RATE
+    voice_mod = (0.62 * np.sin(phase) + 0.25 * np.sin(2 * phase) + 0.13 * np.sin(3 * phase)) * cadence
+    pad = 0.045 * np.sin(2 * np.pi * 110.0 * t) + 0.025 * np.sin(2 * np.pi * 164.81 * t)
+    duck = np.where((t >= 44.0) & (t <= 51.0), 0.15, 1.0)
+    mix = voice_mod + pad * duck
 
-# --- MAKE LONG FRAMES: 2 SEC PER SCENE ---
-idx = 0
-for i in range(len(scenes)):
-    src = f"{OUT}/frame_{i:03d}.png"
-    for r in range(48):
-        shutil.copy(src, f"{LONG}/frame_{idx:05d}.png")
-        idx += 1
-print(f"Made {idx} long frames in {LONG}")
+    for b in BEATS:
+        idx = int(b.start_s * SAMPLE_RATE)
+        m = min(int(0.22 * SAMPLE_RATE), n - idx)
+        if m > 0:
+            tt = np.linspace(0, m / SAMPLE_RATE, m, endpoint=False)
+            mix[idx : idx + m] += 0.14 * np.sin(2 * np.pi * b.sfx_freq * tt) * np.exp(-15.0 * tt)
 
-# --- MAKE VIDEO ---
-cmd = "ffmpeg -y -framerate 24 -i long_frames/frame_%05d.png -c:v libx264 -pix_fmt yuv420p my_video.mp4"
-print(cmd)
-subprocess.run(cmd, shell=True)
-print("Video done: my_video.mp4")
+    rms = np.sqrt(np.mean(mix ** 2) + 1e-12)
+    mix = np.clip(mix * ((10 ** (-15.0 / 20.0)) / rms), -0.89, 0.89)
+    with wave.open(wav_out, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(SAMPLE_RATE)
+        wf.writeframes((mix * 32767).astype(np.int16).tobytes())
 
-# --- VOICEOVER ---
-try:
-    from gtts import gTTS
-    from pydub import AudioSegment
-    text = """ಒಂದು ನಿಮಿಷ ಯೋಚಿಸಿ ನೋಡು. ಇವತ್ತು ರಾತ್ರಿ ಕಣ್ಣು ಮುಚ್ಚಿದ್ರೆ ಏನಾಗುತ್ತೆ?
-    ನಾಳೆ ಬೆಳಿಗ್ಗೆ ಪ್ರಪಂಚ ನಿಲ್ಲುತ್ತಾ? ನಿನ್ ಫೋನ್ ರಿಂಗ್ ಆಗ್ತಾನೆ ಇರುತ್ತೆ.
-    ಮೆಸೇಜ್ ಮೇಲೆ ಮೆಸೇಜ್ ಬರುತ್ತೆ. ಸ್ಪೆಷಲ್ ಡೇಗೆ ಅಂತ ಇಟ್ಟಿದ್ದ ಹೊಸ ಶರ್ಟ್ ಅದು ಹಾಗೆ ಉಳಿದುಬಿಡುತ್ತೆ.
-    ದಿನಾ ಕಾಫಿ ಕುಡಿತಿದ್ದ ಆ ಕುರ್ಚಿ ಖಾಲಿ ಆಗುತ್ತೆ. ಮೊದಲು ಎಲ್ಲರೂ ಅಳ್ತಾರೆ.
-    ಒಂದು ತಿಂಗಳ ಮೇಲೆ ಬೇರೆಯವರು ಅಲ್ಲಿ ನಗ್ತಾರೆ.
-    ಇವತ್ತು ಬದುಕು. ಇವತ್ತೇ ನಗು. ಆ ಹೊಸ ಶರ್ಟ್ ಇವತ್ತೇ ಹಾಕ್ಕೋ.
-    ಯಾಕಂದ್ರೆ ನಾಳೆ ಯಾರು ನೋಡಿದ್ದಾರೆ?"""
-    tts = gTTS(text=text, lang='kn', slow=True)
-    tts.save("voice_raw.mp3")
-    v = AudioSegment.from_mp3("voice_raw.mp3")
-    v = v._spawn(v.raw_data, overrides={"frame_rate": int(v.frame_rate*0.92)}).set_frame_rate(44100)
-    v = v.fade_in(400).fade_out(700)
-    v.export("voice_final.mp3", format="mp3")
-    print("Voice done: voice_final.mp3")
-    cmd2 = "ffmpeg -y -i my_video.mp4 -i voice_final.mp3 -c:v copy -c:a aac -shortest final.mp4"
-    print(cmd2)
-    subprocess.run(cmd2, shell=True)
-    print("FINAL DONE: final.mp4")
-except Exception as e:
-    print("Voice skipped:", e)
-    print("Install: pip install gtts pydub")
+
+def render_frame(frame_idx: int, font) -> Image.Image:
+    t = frame_idx / FPS
+    beat = BEATS[-1]
+    for b in BEATS:
+        if b.start_s <= t < b.end_s:
+            beat = b
+            break
+    prog = float(np.clip((t - beat.start_s) / max(1e-3, beat.end_s - beat.start_s), 0.0, 1.0))
+    zoom = beat.zoom_start * ((beat.zoom_end / beat.zoom_start) ** prog)
+
+    canvas = Image.new("RGB", (WIDTH, HEIGHT), (20, 20, 24))
+    draw = ImageDraw.Draw(canvas)
+    beat.draw_fn(draw, t, prog)
+
+    if zoom != 1.0:
+        zw, zh = int(WIDTH / zoom), int(HEIGHT / zoom)
+        x0, y0 = (WIDTH - zw) // 2, (HEIGHT - zh) // 2
+        canvas = canvas.crop((x0, y0, x0 + zw, y0 + zh)).resize((WIDTH, HEIGHT), Image.Resampling.BILINEAR)
+        draw = ImageDraw.Draw(canvas)
+
+    # 4-frame whip blur on scene transitions
+    if beat.whip and (t - beat.start_s) < (4.0 / FPS):
+        arr = np.asarray(canvas, dtype=np.float32)
+        blurred = 0.5 * arr + 0.5 * np.roll(arr, 18, axis=1)
+        canvas = Image.fromarray(np.clip(blurred, 0, 255).astype(np.uint8))
+        draw = ImageDraw.Draw(canvas)
+
+    # Lower-safe yellow caption card
+    draw.rounded_rectangle([100, 1520, WIDTH - 100, 1655], radius=24, fill=(24, 24, 28))
+    draw.text((145, 1565), beat.caption, fill=(255, 224, 56), font=font)
+    return canvas
+
+
+def build_reel(out_mp4: str = "output_reel.mp4", wav_file: str = "voice_mix.wav") -> None:
+    check_local_tools()
+    synthesize_audio(BEATS[-1].end_s, wav_file)
+    font = find_kannada_font(size=44)
+    total_frames = int(round(BEATS[-1].end_s * FPS))
+    cmd = [
+        "ffmpeg", "-y",
+        "-f", "rawvideo", "-vcodec", "rawvideo",
+        "-s", f"{WIDTH}x{HEIGHT}", "-pix_fmt", "rgb24", "-r", str(FPS),
+        "-i", "-", "-i", wav_file,
+        "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-shortest",
+        out_mp4,
+    ]
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    try:
+        for i in range(total_frames):
+            proc.stdin.write(render_frame(i, font).tobytes())
+    finally:
+        proc.stdin.close()
+        proc.wait()
+
+
+if __name__ == "__main__":
+    build_reel()
