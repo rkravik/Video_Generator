@@ -1,13 +1,14 @@
-# make_my_video.py - FULL UPDATED VERSION
+# make_my_video.py - FULL UPDATED FINAL
 # pip install pillow gtts pydub
-# ffmpeg must be installed
 
 from PIL import Image, ImageDraw, ImageFont
-import os, urllib.request
+import os, urllib.request, shutil, subprocess
 
 W, H = 1080, 1350
 OUT = "my_frames"
+LONG = "long_frames"
 os.makedirs(OUT, exist_ok=True)
+os.makedirs(LONG, exist_ok=True)
 
 FONT_BIG = "NotoSansKannada-Bold.ttf"
 FONT_SMALL = "NotoSansKannada-Regular.ttf"
@@ -33,14 +34,14 @@ def get_font(size, bold=True):
         print("Font fallback:", e)
         return ImageFont.load_default()
 
-def torn_paper(d, text, y=1030):
-    d.rounded_rectangle([40, y, W-40, y+190], radius=8, fill=(246,238,221))
+def torn_paper(d, text, y=1000):
+    d.rounded_rectangle([40, y, W-40, y+230], radius=8, fill=(246,238,221))
     if "|" in text:
         a,b = text.split("|")
-        d.text((W//2, y+70), a, font=get_font(44), fill=(30,30,30), anchor="mm")
-        d.text((W//2, y+130), b, font=get_font(44), fill=(200,40,30), anchor="mm")
+        d.text((W//2, y+65), a, font=get_font(38), fill=(30,30,30), anchor="mm")
+        d.text((W//2, y+145), b, font=get_font(38), fill=(200,40,30), anchor="mm")
     else:
-        d.text((W//2, y+95), text, font=get_font(42), fill=(30,30,30), anchor="mm")
+        d.text((W//2, y+115), text, font=get_font(38), fill=(30,30,30), anchor="mm")
 
 def draw_man(d, x, y, pose="sit"):
     d.ellipse([x-35, y-110, x+35, y-40], fill=(255,205,160), outline=(60,40,30), width=3)
@@ -122,7 +123,6 @@ def chair_scene(text, empty=False):
     torn_paper(d, text)
     return img
 
-# --- YOUR ORIGINAL LINES ---
 scenes = [
     bedroom(True, "sit", "ಒಂದು ನಿಮಿಷ|ಯೋಚಿಸಿ ನೋಡು"),
     bedroom(True, "lie", "ಇವತ್ತು ರಾತ್ರಿ|ಕಣ್ಣು ಮುಚ್ಚಿದ್ರೆ ಏನಾಗುತ್ತೆ?"),
@@ -144,13 +144,26 @@ for i,img in enumerate(scenes):
     print(f"Saved frame {i}")
 
 print(f"Done {len(scenes)} frames in {OUT}")
-print("Make video: ffmpeg -framerate 24 -i my_frames/frame_%03d.png -c:v libx264 -pix_fmt yuv420p my_video.mp4")
 
-# --- VOICEOVER WITH MODULATION ---
+# --- MAKE LONG FRAMES: 2 SEC PER SCENE ---
+idx = 0
+for i in range(len(scenes)):
+    src = f"{OUT}/frame_{i:03d}.png"
+    for r in range(48):
+        shutil.copy(src, f"{LONG}/frame_{idx:05d}.png")
+        idx += 1
+print(f"Made {idx} long frames in {LONG}")
+
+# --- MAKE VIDEO ---
+cmd = "ffmpeg -y -framerate 24 -i long_frames/frame_%05d.png -c:v libx264 -pix_fmt yuv420p my_video.mp4"
+print(cmd)
+subprocess.run(cmd, shell=True)
+print("Video done: my_video.mp4")
+
+# --- VOICEOVER ---
 try:
     from gtts import gTTS
     from pydub import AudioSegment
-
     text = """ಒಂದು ನಿಮಿಷ ಯೋಚಿಸಿ ನೋಡು. ಇವತ್ತು ರಾತ್ರಿ ಕಣ್ಣು ಮುಚ್ಚಿದ್ರೆ ಏನಾಗುತ್ತೆ?
     ನಾಳೆ ಬೆಳಿಗ್ಗೆ ಪ್ರಪಂಚ ನಿಲ್ಲುತ್ತಾ? ನಿನ್ ಫೋನ್ ರಿಂಗ್ ಆಗ್ತಾನೆ ಇರುತ್ತೆ.
     ಮೆಸೇಜ್ ಮೇಲೆ ಮೆಸೇಜ್ ಬರುತ್ತೆ. ಸ್ಪೆಷಲ್ ಡೇಗೆ ಅಂತ ಇಟ್ಟಿದ್ದ ಹೊಸ ಶರ್ಟ್ ಅದು ಹಾಗೆ ಉಳಿದುಬಿಡುತ್ತೆ.
@@ -158,16 +171,17 @@ try:
     ಒಂದು ತಿಂಗಳ ಮೇಲೆ ಬೇರೆಯವರು ಅಲ್ಲಿ ನಗ್ತಾರೆ.
     ಇವತ್ತು ಬದುಕು. ಇವತ್ತೇ ನಗು. ಆ ಹೊಸ ಶರ್ಟ್ ಇವತ್ತೇ ಹಾಕ್ಕೋ.
     ಯಾಕಂದ್ರೆ ನಾಳೆ ಯಾರು ನೋಡಿದ್ದಾರೆ?"""
-
     tts = gTTS(text=text, lang='kn', slow=True)
     tts.save("voice_raw.mp3")
-
     v = AudioSegment.from_mp3("voice_raw.mp3")
     v = v._spawn(v.raw_data, overrides={"frame_rate": int(v.frame_rate*0.92)}).set_frame_rate(44100)
     v = v.fade_in(400).fade_out(700)
     v.export("voice_final.mp3", format="mp3")
     print("Voice done: voice_final.mp3")
-    print("Mux: ffmpeg -i my_video.mp4 -i voice_final.mp3 -c:v copy -c:a aac -shortest final.mp4")
+    cmd2 = "ffmpeg -y -i my_video.mp4 -i voice_final.mp3 -c:v copy -c:a aac -shortest final.mp4"
+    print(cmd2)
+    subprocess.run(cmd2, shell=True)
+    print("FINAL DONE: final.mp4")
 except Exception as e:
     print("Voice skipped:", e)
     print("Install: pip install gtts pydub")
