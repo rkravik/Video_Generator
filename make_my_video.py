@@ -20,7 +20,7 @@ class Beat:
     zoom_end: float
     whip: bool
     sfx_freq: float
-    draw_fn: Callable[[Image.Draw, float, float], None]
+    draw_fn: Callable[[ImageDraw.ImageDraw, float, float], None]
 
 
 def check_local_tools() -> None:
@@ -41,7 +41,7 @@ def find_kannada_font(size: int = 44):
     return ImageFont.load_default()
 
 
-def scene_night_bed(d: ImageDraw.Draw, t: float, p: float) -> None:
+def scene_night_bed(d: ImageDraw.ImageDraw, t: float, p: float) -> None:
     d.rectangle([0, 0, WIDTH, HEIGHT], fill=(38, 44, 82))
     d.rectangle([150, 1040, 930, 1380], fill=(116, 74, 46))
     d.rectangle([190, 995, 250 + int(60 * p), 1085], fill=(232, 234, 242))
@@ -49,7 +49,7 @@ def scene_night_bed(d: ImageDraw.Draw, t: float, p: float) -> None:
     d.ellipse([470, 925, 610, 1065], fill=(236, 196, 154))
 
 
-def scene_phone_chat(d: ImageDraw.Draw, t: float, p: float) -> None:
+def scene_phone_chat(d: ImageDraw.ImageDraw, t: float, p: float) -> None:
     d.rectangle([0, 0, WIDTH, HEIGHT], fill=(232, 218, 198))
     d.rounded_rectangle([250, 250, 830, 1450], radius=54, fill=(32, 34, 42))
     d.rounded_rectangle([282, 286, 798, 1414], radius=38, fill=(246, 247, 250))
@@ -59,7 +59,7 @@ def scene_phone_chat(d: ImageDraw.Draw, t: float, p: float) -> None:
     d.rounded_rectangle([420, 590 - shift, 750, 670 - shift], radius=20, fill=(210, 244, 224))
 
 
-def scene_wardrobe_shirt(d: ImageDraw.Draw, t: float, p: float) -> None:
+def scene_wardrobe_shirt(d: ImageDraw.ImageDraw, t: float, p: float) -> None:
     d.rectangle([0, 0, WIDTH, HEIGHT], fill=(214, 198, 174))
     d.rectangle([200, 300, 880, 1440], fill=(125, 132, 140))
     d.rectangle([245, 345, 835, 1385], fill=(75, 80, 88))
@@ -70,7 +70,7 @@ def scene_wardrobe_shirt(d: ImageDraw.Draw, t: float, p: float) -> None:
     )
 
 
-def scene_coffee_chair(d: ImageDraw.Draw, t: float, p: float) -> None:
+def scene_coffee_chair(d: ImageDraw.ImageDraw, t: float, p: float) -> None:
     d.rectangle([0, 0, WIDTH, HEIGHT], fill=(162, 182, 168))
     d.rectangle([330, 800, 398, 1380], fill=(118, 74, 42))
     d.rectangle([330, 1050, 700, 1108], fill=(138, 88, 50))
@@ -78,7 +78,7 @@ def scene_coffee_chair(d: ImageDraw.Draw, t: float, p: float) -> None:
     d.rounded_rectangle([790, 895 - int(12 * p), 866, 960 - int(12 * p)], radius=10, fill=(244, 241, 234))
 
 
-def scene_city_world(d: ImageDraw.Draw, t: float, p: float) -> None:
+def scene_city_world(d: ImageDraw.ImageDraw, t: float, p: float) -> None:
     d.rectangle([0, 0, WIDTH, HEIGHT], fill=(24, 34, 72))
     d.rectangle([380, 260, 700, 1340], fill=(42, 58, 112))
     d.rectangle([0, 1180, WIDTH, 1330], fill=(78, 86, 112))
@@ -86,7 +86,7 @@ def scene_city_world(d: ImageDraw.Draw, t: float, p: float) -> None:
     d.rounded_rectangle([x, 1125, x + 150, 1185], radius=16, fill=(245, 200, 70))
 
 
-def scene_boulder_push(d: ImageDraw.Draw, t: float, p: float) -> None:
+def scene_boulder_push(d: ImageDraw.ImageDraw, t: float, p: float) -> None:
     d.rectangle([0, 0, WIDTH, HEIGHT], fill=(58, 44, 96))
     d.ellipse([275, 310, 445, 410], fill=(248, 249, 250))
     d.ellipse([335, 336, 385, 386], fill=(34, 37, 42))
@@ -98,7 +98,7 @@ def scene_boulder_push(d: ImageDraw.Draw, t: float, p: float) -> None:
     d.ellipse([cx - 140, cy - 140, cx + 140, cy + 140], fill=(155, 162, 175))
 
 
-def scene_morning_outro(d: ImageDraw.Draw, t: float, p: float) -> None:
+def scene_morning_outro(d: ImageDraw.ImageDraw, t: float, p: float) -> None:
     d.rectangle([0, 0, WIDTH, HEIGHT], fill=(246, 216, 140))
     d.ellipse([472, 792, 608, 928], fill=(235, 196, 155))
     d.arc([512, 845, 568, 895], start=15, end=165, fill=(45, 34, 27), width=6)
@@ -119,7 +119,6 @@ BEATS: List[Beat] = [
 def synthesize_audio(duration_s: float, wav_out: str) -> None:
     n = int(round(duration_s * SAMPLE_RATE))
     t = np.linspace(0, duration_s, n, endpoint=False)
-    # Modulated vocal-like cadence + soft pad + timed beat SFX
     cadence = 0.55 + 0.45 * np.sin(2 * np.pi * 0.42 * t)
     f0 = 132.0 + 24.0 * np.sin(2 * np.pi * 1.15 * t) + 10.0 * np.cos(2 * np.pi * 2.6 * t)
     phase = 2 * np.pi * np.cumsum(f0) / SAMPLE_RATE
@@ -164,14 +163,12 @@ def render_frame(frame_idx: int, font) -> Image.Image:
         canvas = canvas.crop((x0, y0, x0 + zw, y0 + zh)).resize((WIDTH, HEIGHT), Image.Resampling.BILINEAR)
         draw = ImageDraw.Draw(canvas)
 
-    # 4-frame whip blur on scene transitions
     if beat.whip and (t - beat.start_s) < (4.0 / FPS):
         arr = np.asarray(canvas, dtype=np.float32)
         blurred = 0.5 * arr + 0.5 * np.roll(arr, 18, axis=1)
         canvas = Image.fromarray(np.clip(blurred, 0, 255).astype(np.uint8))
         draw = ImageDraw.Draw(canvas)
 
-    # Lower-safe yellow caption card
     draw.rounded_rectangle([100, 1520, WIDTH - 100, 1655], radius=24, fill=(24, 24, 28))
     draw.text((145, 1565), beat.caption, fill=(255, 224, 56), font=font)
     return canvas
